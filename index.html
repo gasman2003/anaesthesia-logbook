@@ -13,10 +13,10 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build 54c11386fe0d18b3deb005ae56e059bd10f493455686dbc832fa84b2576c3dd8">
-<meta name="build-id" content="54c11386fe0d18b3deb005ae56e059bd10f493455686dbc832fa84b2576c3dd8">
-<meta name="app-origin" content="">
-<meta name="build-date" content="2026-12-09T02:19:45Z">
+<meta name="generator" content="Anaesthesia Logbook build de9d6bdb8ea23d40359c5075a204073e22962f9725f7150de23f1bdd1cb30f88">
+<meta name="build-id" content="de9d6bdb8ea23d40359c5075a204073e22962f9725f7150de23f1bdd1cb30f88">
+<meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
+<meta name="build-date" content="2026-12-09T04:08:16Z">
 <meta name="version" content="3.3.4">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
@@ -979,7 +979,7 @@ const APP = {
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:511,
+  fileKB:513,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -1655,11 +1655,13 @@ const Platform = (() => {
       fix: ""
     },
     "hosted-tab": {
-      title: "This tab can be cleared by the browser",
+      title: isIOS ? "Add it to your home screen" : "Install it before you start logging",
       line: isIOS
-        ? "Safari erases website data from an un-installed page after 7 days without use. Your entries would go with it."
-        : "Some browsers clear site data after a period without use. Your entries would go with it.",
-      fix: "Install it: Share → Add to Home Screen, open it from the new icon, and log there from now on."
+        ? "You are using the app in a Safari tab. Safari erases data for pages that are not installed after 7 days without use — and a tab cannot be relied on for five years of records."
+        : "You are using the app in a browser tab. Installing it gives it its own storage, a home-screen icon, and protection from routine browser clean-ups.",
+      fix: isIOS
+        ? "Tap Share → Add to Home Screen, then open it from the new icon and log there from now on."
+        : "Open the ⋮ menu → Install app, then use the installed icon from now on."
     },
     "file-tab": {
       title: "Keep a backup you can see",
@@ -2907,8 +2909,8 @@ function safetyCalloutHTML() {
     ? `<div class="cta"><button class="btn sm primary" data-backupnow>${svg("download")} Back up now</button>
          <button class="btn sm ghost" data-why>Why?</button></div>`
     : Platform.risk === "evictable"
-      ? `<div class="cta"><button class="btn xs ghost" data-install-help>${svg("download")} How to install</button>
-           <button class="btn xs ghost" data-why>Tell me more</button></div>`
+      ? `<div class="cta"><button class="btn sm primary" data-install-help>${svg("download")} How to install</button>
+           <button class="btn sm ghost" data-why>Tell me more</button></div>`
       : `<div class="cta"><button class="btn xs ghost" data-install-help>${svg("shield")} How to protect this copy</button></div>`;
   return `<div class="callout ${danger || fragile ? "danger" : ""}" data-envcallout>
     <div class="ci">${svg(danger || fragile ? "warn" : Platform.risk === "stable" ? "check-circle" : "shield")}</div>
@@ -5504,7 +5506,8 @@ Views.help = () => `
         <b>Back up after every list</b> and never clear browsing data in this browser.</div>`
       : `<div><b>iPhone / iPad:</b> open the web address in <i>Safari</i> → Share → <b>Add to Home Screen</b> → open it from the new icon. The tab and the icon keep separate data — move entries across first if you have already logged in the tab.</div>
       <div><b>Android:</b> Chrome → ⋮ menu → <b>Install app</b>. The installed app shares storage with the Chrome tab, so nothing needs moving.</div>
-      <div><b>Desktop:</b> Chrome / Edge → install icon in the address bar.</div>`}
+      <div><b>Desktop:</b> Chrome / Edge → install icon in the address bar.</div>
+      <div class="muted">If the app was placed at a web address, install from there — a local file cannot be installed on iOS.</div>`}
       <div class="muted">Once installed it opens full-screen and works with no signal — useful in theatre basements.</div>
     </div>
   </div>
@@ -5897,13 +5900,30 @@ const Origin = (() => {
   const here = location.origin || "";
   const hosted = /^https?:/.test(location.protocol);
   const matches = !!declared && hosted && here === declared;
-  /* A copy is "unexpected" when the app was built for one address and is now served from
-     another. That is either a moved deployment (residents' data did not follow) or a copy
-     somebody re-hosted. Both are worth telling the resident about, in one sentence. */
-  const unexpected = !!declared && hosted && !matches;
+  /* GitHub Pages also serves the same repository from <user>.github.io *and* from a remembered
+     custom domain. Both are the same site with different storage, so the check has to accept
+     either — otherwise every resident on a github.io address gets a false "unexpected copy". */
+  const path = location.pathname.replace(/\/index\.html$/, "/");
+  const declaredPath = (() => { try { return new URL(declared).pathname.replace(/\/index\.html$/, "/"); } catch (e) { return ""; } })();
+  /* GitHub serves the same repository from <user>.github.io and from a custom domain. Accept
+     the github.io form for the same repo path — but not "any host with a similar path", which
+     would let a re-hosted copy pass as official. */
+  /* Same-site, different hostname is normal on static hosts: GitHub serves one repository from
+     <user>.github.io *and* from a custom domain, with separate storage for each. So:
+       the hostname must match exactly, and the path must match — so another user's github.io
+       copy, or a re-hosted copy, is reported rather than trusted. */
+  const hereHost = location.hostname;
+  let declaredHost = "";
+  try { declaredHost = new URL(declared).hostname; } catch (e) {}
+  const pathOk = !!declaredPath && (path === declaredPath || path.startsWith(declaredPath));
+  /* Client-side we cannot tell "the author's own custom domain" from "somebody re-hosted the
+     file at the same path", so only an exact hostname match counts as official. If a custom
+     domain is ever added, rebuild with APP_ORIGIN set to it. */
+  const sameRepo = !!declared && hereHost === declaredHost && pathOk;
+  const unexpected = !!declared && hosted && !matches && !sameRepo;
   const local = !hosted;
   return {
-    declared, here, matches, unexpected, local,
+    declared, here, matches, sameRepo, unexpected, local,
     /* short, human form: "anaesthesia-logbook.pages.dev" or "local file" */
     label: local ? "Local file" : here.replace(/^https?:\/\//, "")
   };

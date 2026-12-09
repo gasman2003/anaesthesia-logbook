@@ -7,7 +7,7 @@
      * a failed check (no signal) is silent, never a hang or an error page.
    Bump CACHE when the shell changes; the old cache is dropped on activate.
 */
-const CACHE = "alg-shell-54c11386fe0d";
+const CACHE = "alg-shell-de9d6bdb8ea2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
