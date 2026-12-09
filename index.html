@@ -13,11 +13,11 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build b50d0cced475208505e639ea63e20d8dbc483d81afdf50b8effc57f7edce7ee8">
-<meta name="build-id" content="b50d0cced475208505e639ea63e20d8dbc483d81afdf50b8effc57f7edce7ee8">
+<meta name="generator" content="Anaesthesia Logbook build 18a88ba75a79c0ecb27001607f33ec8dd0c5bab29cd6ed3c79efea117d55f0a0">
+<meta name="build-id" content="18a88ba75a79c0ecb27001607f33ec8dd0c5bab29cd6ed3c79efea117d55f0a0">
 <meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
-<meta name="build-date" content="2026-12-09T14:00:23Z">
-<meta name="version" content="3.7.0">
+<meta name="build-date" content="2026-12-09T14:12:13Z">
+<meta name="version" content="3.7.1">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -59,6 +59,21 @@
   --accent-ink:#ffffff;
   --accent-soft:#e2f4f0;
   --accent-line:#bfe6dd;
+  /* ---- chart palette (v3.7.1) ----
+     Categorical hues for charts where colour carries identity (pie slices, stacked segments,
+     clock wedges). Derived from the Okabe–Ito colour-blind-safe set, which keeps every pair
+     separable under deuteranopia and protanopia. Ordered so that *adjacent* indices are the most
+     distinct pair, because adjacent indices are what sit next to each other in a legend.
+     Charts where colour carries nothing (single-series bars) use --c1 only. */
+  --c1:#0072B2;  /* blue        */
+  --c2:#E69F00;  /* orange      */
+  --c3:#009E73;  /* bluish green*/
+  --c4:#CC79A7;  /* reddish pink*/
+  --c5:#56B4E9;  /* sky blue    */
+  --c6:#D55E00;  /* vermillion  */
+  --c7:#7A5195;  /* purple      */
+  --c8:#5F6B7A;  /* slate       */
+  --c-series:var(--c1);
   --navy:#0a2a3d;
   --navy-2:#0f3b52;
   --navy-3:#134a66;
@@ -111,6 +126,9 @@ html[data-theme="dark"]{
   --navy:#071a27;
   --navy-2:#0a2636;
   --navy-3:#0d3145;
+  /* charts: the same eight hues, lifted for a dark surface (a dark blue on #101a24 disappears) */
+  --c1:#4DA6E8; --c2:#F0A93B; --c3:#35C79A; --c4:#E89AC0;
+  --c5:#7FC6F0; --c6:#F07A45; --c7:#A98AD0; --c8:#93A3B3;
   --ok:#4ade9c;   --ok-bg:#0c2d22;  --ok-line:#17533d;
   --warn:#f2b544; --warn-bg:#33260a;--warn-line:#584312;
   --bad:#ff8d80;  --bad-bg:#331512; --bad-line:#5c2823;
@@ -1054,12 +1072,12 @@ const REF = {
 /* ---- 03-core.js ---- */
 /* ============ CORE: state, storage, crypto, helpers ============ */
 const APP = {
-  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.7.0", build:"2026-12", storedKey:"alg.state.v1",
+  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.7.1", build:"2026-12", storedKey:"alg.state.v1",
   prevKey:"alg.state.prev", snapshotPrefix:"alg.snap.", oldKeys:["anes_logbook_single_v1"],
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:638,
+  fileKB:640,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -5547,12 +5565,32 @@ function asaNormalise(e) {
 }
 
 /* ---------- colour ----------
-   One accent, varying lightness, so charts look like the rest of the app and stay legible in
-   print (which is where most of these end up). */
+   Two different jobs, two different schemes — conflating them was the old bug.
+
+   1. **Colour as identity** (pie slices, stacked-bar segments, clock wedges, the legend). Here a
+      colour must be told apart from its neighbours, so the palette walks eight categorical hues
+      from the colour-blind-safe Okabe–Ito set. Eight, then repeat — eight well-separated hues beat
+      sixteen muddled ones, and a list longer than eight is read by its labels anyway.
+
+   2. **Colour as decoration** (a single-series bar chart, where every bar means the same thing and
+      the *length* carries the value). Here every bar is one colour, --c-series. Shading each bar a
+      different colour implies the colours mean something. They do not.
+
+   The previous version did neither: one hue for everything, stepping lightness 2–3% per row, which
+   made a 14-row list almost monochrome. Vibrancy is only useful when it is doing work. */
+const CHART_HUES = 8;
 function chartColor(i, n) {
-  const l = 30 + Math.round((i / Math.max(1, n - 1)) * 34);   // 30% → 64%
-  return `hsl(181 62% ${l}%)`;
+  /* below 4 buckets, spread across the palette so the hues actually differ; a 4-slice pie should
+     not be four neighbouring blues */
+  if (n > 0 && n < 4) {
+    const spread = [1, 2, 6, 4];
+    return `var(--c${spread[i % spread.length]})`;
+  }
+  if (n === 4) return `var(--c${[1, 2, 3, 6][i % 4]})`;
+  return `var(--c${(i % CHART_HUES) + 1})`;
 }
+/* one colour for every bar of a single-series chart */
+function seriesColor() { return "var(--c-series)"; }
 
 /* ---------- counting helpers ----------
    `countBy` returns raw counts in *insertion* order; ordering is a rendering decision, made by
@@ -5614,7 +5652,7 @@ function barHTML(rows, opts = {}) {
         <span class="mono small" style="flex:0 0 auto"><b>${r.v}</b>${opts.pct && base ? ` <span class="muted">${Math.round(r.v / base * 100)}%</span>` : ""}</span>
       </div>
       <div style="height:7px;background:var(--surface-2);border-radius:4px;margin-top:3px;overflow:hidden">
-        <i style="display:block;height:100%;width:${r.v ? Math.max(2, Math.round(r.v / max * 100)) : 0}%;background:${MISSING_LABEL.test(r.k) ? "var(--line)" : chartColor(i, cut.length)};border-radius:4px"></i>
+        <i style="display:block;height:100%;width:${r.v ? Math.max(2, Math.round(r.v / max * 100)) : 0}%;background:${MISSING_LABEL.test(r.k) ? "var(--line)" : seriesColor()};border-radius:4px"></i>
       </div>
     </div>`).join("")}
     ${opts.limit && shown.length > opts.limit ? `<p class="muted tiny">…and ${shown.length - opts.limit} more</p>` : ""}
@@ -5628,7 +5666,7 @@ function columnHTML(rows, opts = {}) {
   return `<div class="chartcols">
     ${rows.map((r, i) => `<div class="col">
       <span class="mono" style="font-size:11px">${r.v || ""}</span>
-      <div title="${esc(r.k)}: ${r.v}" style="width:100%;background:${r.v ? chartColor(i, rows.length) : "var(--surface-2)"};border-radius:6px 6px 3px 3px;height:${Math.max(3, r.v / max * 76)}px"></div>
+      <div title="${esc(r.k)}: ${r.v}" style="width:100%;background:${r.v ? seriesColor() : "var(--surface-2)"};border-radius:6px 6px 3px 3px;height:${Math.max(3, r.v / max * 76)}px"></div>
       <span class="muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(r.k)}</span>
     </div>`).join("")}</div>`;
 }
@@ -5678,7 +5716,7 @@ function pieHTML(rows, opts = {}) {
     <div class="pielegend">
       ${orderRows(legendRows, opts.order).map(r => {
         const i = shown.findIndex(x => x.k === r.k);
-        const col = MISSING_LABEL.test(r.k) ? "var(--line)" : (i > -1 ? chartColor(i, shown.length) : "var(--surface-2)");
+        const col = MISSING_LABEL.test(r.k) ? "var(--line)" : (i > -1 ? chartColor(i, Math.max(shown.length, 4)) : "var(--surface-2)");
         return `<span${r.v ? "" : ' class="pale"'}><em style="background:${col}"></em>${esc(r.k)}
         <b class="mono">${r.v}</b>${r.v ? ` <span class="muted">${Math.round(r.v / total * 100)}%</span>` : ""}</span>`;
       }).join("")}
@@ -5686,7 +5724,9 @@ function pieHTML(rows, opts = {}) {
   </div>`;
 }
 
-/* 24-hour clock: circular data deserves circular geometry. Midnight at the top, one wedge per
+/* 24-hour clock: circular data deserves circular geometry. Wedge *length* carries the count, so
+   colour would be decoration — one series colour, with opacity rising with volume so the busiest
+   hours still stand out without painting 24 unrelated hues. Midnight at the top, one wedge per
    hour, so a shift pattern is visible at a glance instead of buried in five sorted buckets. */
 function clockHTML(list) {
   const hours = new Array(24).fill(0);
@@ -5710,7 +5750,7 @@ function clockHTML(list) {
     const p = (r, a) => `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`;
     if (!v) return `<path d="M${p(rIn, a0)} L${p(rIn, a1)}" stroke="var(--surface-2)" stroke-width="2"></path>`;
     return `<path d="M${p(rIn, a0)} L${p(ro, a0)} A${ro} ${ro} 0 0 1 ${p(ro, a1)} L${p(rIn, a1)} A${rIn} ${rIn} 0 0 0 ${p(rIn, a0)} Z"
-      fill="${chartColor(23 - h, 24)}" opacity=".92"><title>${String(h).padStart(2, "0")}:00 — ${v} case${v === 1 ? "" : "s"}</title></path>`;
+      fill="${seriesColor()}" opacity="${(0.5 + 0.5 * (v / max)).toFixed(2)}"><title>${String(h).padStart(2, "0")}:00 — ${v} case${v === 1 ? "" : "s"}</title></path>`;
   };
   const ticks = [0, 6, 12, 18].map(h => {
     const a = (h / 24) * Math.PI * 2 - Math.PI / 2, r = 42.5;
