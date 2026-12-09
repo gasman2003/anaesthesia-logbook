@@ -13,11 +13,11 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build 46cf11fc81d4f9ac189041764253a122716d7287c1d1bd81f6552c81dbd3da57">
-<meta name="build-id" content="46cf11fc81d4f9ac189041764253a122716d7287c1d1bd81f6552c81dbd3da57">
+<meta name="generator" content="Anaesthesia Logbook build 0ce19a3d1635fae0a743012948aadb3b5d0927fdba2d3ed32bcd31861b68a613">
+<meta name="build-id" content="0ce19a3d1635fae0a743012948aadb3b5d0927fdba2d3ed32bcd31861b68a613">
 <meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
-<meta name="build-date" content="2026-12-09T04:43:21Z">
-<meta name="version" content="3.3.5">
+<meta name="build-date" content="2026-12-09T07:45:12Z">
+<meta name="version" content="3.5.0">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -738,7 +738,22 @@ const REF = {
   version: 1,
   caseTypes: ["General surgery","Orthopaedics","Trauma & ortho","Gynaecology","Urology","ENT","Maxillofacial / Dental","Plastic surgery","Ophthalmology","Vascular","Thoracic","Cardiac","Neurosurgery","Spinal surgery","Paediatric surgery","Paediatric (non-surgical)","Obstetric","Interventional radiology","Endoscopy (off-site)","Oncology / Brachytherapy","Organ transplant","Burn / Plastics","Pain procedure","Other"],
   specialties: ["General","Obstetric","Paediatric","Cardiac","Thoracic","Neuro","Regional & Acute Pain","Chronic Pain","ICU","Preop Clinic","Trauma","Vascular","Ambulatory / Day surgery","Off-site / Radiology","Transplant","Research / Elective"],
-  techniques: ["GA – ETT","GA – LMA","GA – Mask","GA – TIVA","GA – Thoracic (OLV)","GA – Cardiac (CPB)","GA – Paediatric","Spinal","Epidural","Combined spinal–epidural","Caudal","Single-shot peripheral block","Continuous peripheral block","Regional + GA","Sedation / MAC","Local / Standalone","Awake (regional/topical)"],
+  /* technique ATOMS — one anaesthetic can be several at once, so this is a multi-select.
+     Sub-variants (TIVA, OLV, CPB, paediatric, LMA vs ETT vs mask) are deliberately NOT here:
+     they belong to the airway/procedure and the sub-specialty, where they are counted once. */
+  techniques: ["GA","Spinal","Epidural","Combined spinal–epidural","Caudal","Regional block","Sedation / MAC","Local / standalone","Awake (regional/topical)"],
+  /* older single-valued technique strings → the atom(s) they belong to.
+     Used to map stored entries on read and on import. Never used to rewrite history. */
+  techniqueAliases: {
+    "GA":["GA"], "GA – ETT":["GA"], "GA – LMA":["GA"], "GA – Mask":["GA"], "GA – TIVA":["GA"],
+    "GA – Thoracic (OLV)":["GA"], "GA – Cardiac (CPB)":["GA"], "GA – Paediatric":["GA"],
+    "Spinal":["Spinal"], "Epidural":["Epidural"], "Combined spinal–epidural":["Combined spinal–epidural"],
+    "Caudal":["Caudal"],
+    "Single-shot peripheral block":["Regional block"], "Continuous peripheral block":["Regional block"],
+    "Regional + GA":["GA","Regional block"],
+    "Sedation / MAC":["Sedation / MAC"], "Local / Standalone":["Local / standalone"],
+    "Awake (regional/topical)":["Awake (regional/topical)"]
+  },
   roles: ["Observed","Assisted","Performed under direct supervision","Performed with indirect supervision","Performed independently","Supervising junior"],
   asa: ["I","II","III","IV","V","VI","E"],
   urgency: ["Elective","Urgent","Emergency"],
@@ -944,9 +959,9 @@ const REF = {
   rotations: ["Core / General theatre","Obstetric anaesthesia","Paediatric anaesthesia","Cardiac anaesthesia","Thoracic anaesthesia","Neuroanaesthesia","Regional & acute pain","Chronic pain","Intensive care","Preoperative clinic","Trauma & emergency","Vascular","Transplant","Ambulatory / day surgery","Research / elective","Off-site / imaging"],
 
   quickTemplates: [
-    { id:"ga", n:"GA general case", type:"case", icon:"lma", prefill:{technique:"GA – ETT", role:"Performed under direct supervision", urgency:"Elective", specialty:"General", caseType:"General surgery"} },
-    { id:"spinal", n:"Spinal for caesarean", type:"case", icon:"spinal", prefill:{technique:"Spinal", specialty:"Obstetric", caseType:"Obstetric", role:"Performed under direct supervision"}, proc:["Spinal anaesthesia"] },
-    { id:"block", n:"Peripheral nerve block", type:"case", icon:"probe", prefill:{technique:"Single-shot peripheral block", specialty:"Regional & Acute Pain", role:"Performed under direct supervision"}, proc:["Adductor canal block"] },
+    { id:"ga", n:"GA general case", type:"case", icon:"lma", prefill:{techniques:["GA"], role:"Performed under direct supervision", urgency:"Elective", specialty:"General", caseType:"General surgery"} },
+    { id:"spinal", n:"Spinal for caesarean", type:"case", icon:"spinal", prefill:{techniques:["Spinal"], specialty:"Obstetric", caseType:"Obstetric", role:"Performed under direct supervision"}, proc:["Spinal anaesthesia"] },
+    { id:"block", n:"Peripheral nerve block", type:"case", icon:"probe", prefill:{techniques:["Regional block"], specialty:"Regional & Acute Pain", role:"Performed under direct supervision"}, proc:["Adductor canal block"] },
     { id:"line", n:"Arterial line", type:"proc", icon:"artline", prefill:{p:"Arterial line – radial"} },
     { id:"cvc", n:"Central line", type:"proc", icon:"cvc", prefill:{p:"Central venous catheter – internal jugular"} },
     { id:"icu", n:"ICU shift", type:"icu", icon:"icu", prefill:{} },
@@ -956,7 +971,7 @@ const REF = {
 
   /* UI defaults per entry type */
   defaults: {
-    case:      { specialty:"General", technique:"GA – ETT", role:"Performed under direct supervision", urgency:"Elective", asa:"II", airway:"Endotracheal tube" },
+    case:      { specialty:"General", techniques:["GA"], role:"Performed under direct supervision", urgency:"Elective", asa:"II", airway:"Endotracheal tube" },
     proc:      { role:"Performed under direct supervision", attempts:1, success:"Yes" },
     icu:       { mode:"Daily review", ventilator:"Invasive" },
     pain:      { mode:"Acute pain round" },
@@ -983,12 +998,12 @@ const REF = {
 /* ---- 03-core.js ---- */
 /* ============ CORE: state, storage, crypto, helpers ============ */
 const APP = {
-  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.3.5", build:"2026-12", storedKey:"alg.state.v1",
+  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.5.0", build:"2026-12", storedKey:"alg.state.v1",
   prevKey:"alg.state.prev", snapshotPrefix:"alg.snap.", oldKeys:["anes_logbook_single_v1"],
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:768,
+  fileKB:596,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -1060,7 +1075,8 @@ function blankState() {
       theme: "auto", accent: "default", bundles: ["scfhs_core"], targets: [], procedures: null,
       rotations: [], supervisors: [], quickTemplates: null, backupReminderDays: 14,
       pinEnabled: false, pinSalt: "", pinHash: "", recents: {}, onboardingDone: false, view: "home",
-      lastBackupAt: "", installDismissed: false, exportStyle: "xlsx", fxRate: 3.75
+      lastBackupAt: "", installDismissed: false, exportStyle: "xlsx", fxRate: 3.75,
+      customLists: [], templates: [], backupSchedule: "monthly", lastAutoBackupAt: ""
     },
     entries: [], audit: []
   };
@@ -1098,6 +1114,7 @@ function migrate(s) {
   const base = blankState();
   s = s && typeof s === "object" ? s : {};
   const out = Object.assign(base, s);
+  if (typeof healTechniques === "function") healTechniques(out);
   out.profile = Object.assign(base.profile, s.profile || {});
   out.settings = Object.assign(base.settings, s.settings || {});
   out.entries = Array.isArray(s.entries) ? s.entries.map(normalizeEntry) : [];
@@ -1110,6 +1127,34 @@ function migrate(s) {
   out.audit = Array.isArray(s.audit) ? s.audit : [];
   out.schema = 3;
   return out;
+}
+/* ---------- technique atoms: read-side healing (never rewrites stored values) ---------- */
+/* An entry may carry a v3.3.5 single `technique` string, a v3.4.0 `techniques` array, or both.
+   We read them into atoms and keep `technique` as the primary for every legacy consumer. */
+function techniqueAtoms(e) {
+  if (!e) return [];
+  const out = [];
+  const push = v => { const a = REF.techniqueAliases[v]; if (a) a.forEach(x => { if (!out.includes(x)) out.push(x); }); else if (v && !out.includes(v)) out.push(v); };
+  if (Array.isArray(e.techniques)) e.techniques.forEach(push);
+  if (typeof e.technique === "string" && e.technique.trim()) push(e.technique);
+  return out;
+}
+function healTechniques(s) {
+  if (!s || !Array.isArray(s.entries)) return s;
+  let n = 0;
+  s.entries.forEach(e => {
+    if (!e || e.type !== "case") return;
+    if (Array.isArray(e.techniques)) {
+      if (!e.technique) e.technique = e.techniques[0] || "";
+      return;
+    }
+    const atoms = techniqueAtoms(e);
+    e.techniques = atoms;
+    if (!e.technique) e.technique = atoms[0] || "";
+    n++;
+  });
+  if (n) console.info(`[logbook] technique atoms derived for ${n} historical case entr${n === 1 ? "y" : "ies"}`);
+  return s;
 }
 function normalizeEntry(e) {
   if (!e || typeof e !== "object") return null;
@@ -1126,10 +1171,13 @@ function save() {
   try { payload = JSON.stringify(state); } catch (e) { console.error("serialise failed", e); return false; }
   try {
     const current = readRaw(APP.storedKey);
+    /* capture what is on disk *before* overwriting it, so undo can restore it exactly */
+    if (typeof Undo !== "undefined" && Undo.record) Undo.record(payload, Undo.nextLabel || "change");
     if (current && current.length > 64) writeRaw(APP.prevKey, current);
     writeRaw(APP.storedKey, payload);
     const back = readRaw(APP.storedKey);
     if (!back || back.length !== payload.length) throw new Error("write verification failed");
+    if (typeof Undo !== "undefined") Undo.lastGood = payload;
     usageCheck(false);
     if (MEM_ONLY) {
       if (!_memWarned) {
@@ -1287,7 +1335,11 @@ function entryTitle(e) {
 }
 function entrySubtitle(e) {
   const bits = [];
-  if (e.type === "case") { [e.specialty, e.technique, e.role].forEach(x => x && bits.push(x)); }
+  if (e.type === "case") {
+    [e.specialty, techniqueAtoms(e).join(" + "), e.role].forEach(x => x && bits.push(x));
+    const np = linkedProcs(e.id).length;
+    if (np) bits.push(`${np} procedure${np > 1 ? "s" : ""}`);
+  }
   else if (e.type === "proc") { if (e.role) bits.push(e.role); if (e.attempts) bits.push(`${e.attempts} attempt${e.attempts > 1 ? "s" : ""}`); if (e.supervisor) bits.push(e.supervisor); }
   else if (e.type === "icu") { [e.ventilator && "Vent: " + e.ventilator, e.supervisor].forEach(x => x && bits.push(x)); }
   else if (e.type === "pain") { if (e.supervisor) bits.push(e.supervisor); if (e.procsDone) bits.push(e.procsDone); }
@@ -1308,6 +1360,58 @@ function statusTag(e) {
   return "";
 }
 
+/* ---------- composition: what a case actually involved ---------- */
+/* A procedure can be its own entry (e.type "proc") or a child of a case (linkedCase).
+   These helpers collapse both shapes so reports never have to care which was used. */
+/* Memoised on a stamp that changes whenever entries change, so rendering a 4,000-entry log
+   stays linear instead of rebuilding the index once per row. */
+let _linkCache = { stamp:null, map:null };
+function _linkStamp() {
+  return `${state.updatedAt || ""}|${state.entries.length}|${state.entries.filter(e => e.deletedAt).length}`;
+}
+function _linkMap() {
+  const stamp = _linkStamp();
+  if (_linkCache.stamp === stamp && _linkCache.map) return _linkCache.map;
+  const m = new Map();
+  state.entries.forEach(e => {
+    if (e && e.type === "proc" && e.linkedCase && !e.deletedAt) {
+      if (!m.has(e.linkedCase)) m.set(e.linkedCase, []);
+      m.get(e.linkedCase).push(e);
+    }
+  });
+  _linkCache = { stamp, map:m };
+  return m;
+}
+function linkedProcs(caseId) {
+  if (!caseId) return [];
+  return (_linkMap().get(caseId) || []).slice();
+}
+function procedureNames(e) {
+  if (!e) return [];
+  const out = [];
+  if (e.type === "proc" && e.p) out.push(e.p);
+  if (e.type === "case") {
+    linkedProcs(e.id).forEach(p => { if (p.p && !out.includes(p.p)) out.push(p.p); });
+    (Array.isArray(e.alsoProcedures) ? e.alsoProcedures : []).forEach(p => { if (p && !out.includes(p)) out.push(p); });
+  }
+  if (Array.isArray(e.procsDone)) e.procsDone.forEach(p => { if (p && !out.includes(p)) out.push(p); });
+  if (e.type === "pain" && e.p && !out.includes(e.p)) out.push(e.p);
+  return out;
+}
+/* involves(caseEntry, "Regional block") or involves(caseEntry, "Supraclavicular block")
+   An atom matches a technique atom; a procedure name matches a linked/also procedure.
+   Fuzzy on procedure names: "supraclavicular" finds "Supraclavicular block". */
+function involves(e, what) {
+  if (!e || !what) return false;
+  const w = String(what).trim().toLowerCase();
+  if (techniqueAtoms(e).some(t => String(t).toLowerCase() === w)) return true;
+  return procedureNames(e).some(p => String(p).toLowerCase().includes(w));
+}
+/* the atoms a case was composed of, for the "bundles" report */
+function caseBundle(e) {
+  return { techniques: techniqueAtoms(e), procedures: procedureNames(e) };
+}
+
 /* ---------- counting engine (used by targets, dashboards, reports) ---------- */
 function matchesWeight(e, w) {
   if (!w) return true;
@@ -1326,7 +1430,15 @@ function matchesWeight(e, w) {
       if (k === "cpdCat") { if (e.type !== "cpd" || !String(e.cpdCat || "").startsWith(String(v))) return false; continue; }
       if (k === "hasReflection") { if (!String(e.reflection || "").trim()) return false; continue; }
       if (k === "accredited") { if (!!e.accredited !== !!v) return false; continue; }
-      if (k === "technique") { if (!String(e.technique || "").startsWith(v)) return false; continue; }
+      if (k === "technique") {
+        /* accept the stored string as written (so a target pinned to an old value like
+           "GA – TIVA" keeps working) as well as any of the derived atoms */
+        const raw = String(e.technique || "");
+        if (!(raw && (raw === v || raw.startsWith(v))) && !techniqueAtoms(e).some(t => t === v || String(t).startsWith(v))) return false;
+        continue;
+      }
+      if (k === "involves") { if (!involves(e, v)) return false; continue; }
+      if (k === "procedure") { if (!procedureNames(e).includes(v)) return false; continue; }
       if (k === "year") { if (yearOf(e.date) !== String(v)) return false; continue; }
       if (k === "cpdType" || k === "mode") { if (String(e[k] || "").toLowerCase() !== String(v).toLowerCase()) return false; continue; }
       if (String(e[k] || "") !== String(v)) return false;
@@ -1738,6 +1850,7 @@ const ICONS = {
   close:'<path d="M6 6l12 12M18 6L6 18"/>',
   search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   check:'<path d="M20 6L9 17l-5-5"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   edit:'<path d="M4 20h4L20 8l-4-4L4 16z"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
@@ -1903,6 +2016,26 @@ const FormUI = {
         }).join("")}</optgroup>`).join("")}</select>`;
         break;
       }
+      case "procadd": {
+        const sel = Array.isArray(v) ? v : [];
+        ctl = `<div class="stack" style="gap:7px">
+          ${sel.length ? `${sel.map(p => `<div class="row" style="gap:8px;justify-content:space-between;background:var(--line-2);border-radius:11px;padding:8px 10px">
+              <span class="small" style="flex:1;min-width:0">${svg("check")} ${esc(p)}</span>
+              <button type="button" class="btn xs ghost" data-procdel="${esc(p)}" aria-label="Remove ${esc(p)}" style="min-width:28px">${svg("close")}</button>
+            </div>`).join("")}` : ""}
+          <button type="button" class="btn block soft" data-procadd="${f.k}">${svg("plus")} Add a procedure</button>
+        </div>`;
+        break;
+      }
+      case "customlist": {
+        const sel = Array.isArray(v) ? v : [];
+        const list = customListById(f.list);
+        ctl = `<div class="stack" style="gap:7px">
+          ${sel.length ? `<div class="chips">${sel.map(n => `<button type="button" class="chip sel" data-cdel="${esc(n)}">${svg("close")} ${esc(n)}</button>`).join("")}</div>` : ""}
+          <button type="button" class="btn block soft" data-clist="${f.k}" data-list="${f.list}">${svg("plus")} ${sel.length ? "Change" : "Add to"} ${esc((list && list.name) || "list")}</button>
+        </div>`;
+        break;
+      }
       case "chips":
         ctl = `<div class="chips" data-chips="${f.k}" data-multi="${f.multi ? 1 : 0}">${(typeof f.opts === "function" ? f.opts(d) : f.opts || []).map(o => {
           const val = typeof o === "object" ? o.v : o, lab = typeof o === "object" ? o.l : o;
@@ -1965,6 +2098,31 @@ const FormUI = {
       if (el.type === "date" && opts.onDate) opts.onDate(el.name, draft);
     });
     root.addEventListener("click", e => {
+      const pa = e.target.closest("[data-procadd]");
+      if (pa) { openProcedurePicker(draft[pa.dataset.procadd] || [], arr => { draft[pa.dataset.procadd] = arr; rerender(); }); return; }
+      const cl = e.target.closest("[data-clist]");
+      if (cl) {
+        const list = customListById(cl.dataset.list);
+        if (!list) return toast("That list was deleted");
+        openCustomListPicker(list, draft[cl.dataset.clist] || [], arr => {
+          draft[cl.dataset.clist] = arr; rerender();
+        });
+        return;
+      }
+      const cd = e.target.closest("[data-cdel]");
+      if (cd) {
+        const host = cd.closest("[data-field]");
+        const key = host ? host.getAttribute("data-field") : null;
+        if (key) { draft[key] = (draft[key] || []).filter(x => x !== cd.dataset.cdel); rerender(); }
+        return;
+      }
+      const pd = e.target.closest("[data-procdel]");
+      if (pd) {
+        const host = pd.closest("[data-field]") || root;
+        const key = (host.getAttribute("data-field")) || "alsoProcedures";
+        draft[key] = (draft[key] || []).filter(x => x !== pd.dataset.procdel);
+        rerender(); return;
+      }
       const chipWrap = e.target.closest("[data-chips]");
       if (chipWrap) {
         const key = chipWrap.dataset.chips, multi = chipWrap.dataset.multi === "1";
@@ -2076,6 +2234,7 @@ function itemCard(e, opts = {}) {
         ${statusTag(e)}
         ${(e.tags || []).slice(0, 2).map(x => `<span class="tag accent">#${esc(x)}</span>`).join("")}
         ${e.demo ? `<span class="tag demo">DEMO</span>` : ""}
+        ${e.type === "case" && linkedProcs(e.id).length ? `<span class="tag accent" title="Procedures recorded inside this case">${svg("checklist")} ${linkedProcs(e.id).length}</span>` : ""}
         ${e.attachments?.length ? `<span class="tag">${svg("attach")} ${e.attachments.length}</span>` : ""}
       </span>
     </span>
@@ -2170,6 +2329,177 @@ function openHospitalPicker(draft, rerender) {
   $$("[data-h]", ctx.s).forEach(b => b.onclick = () => { draft.hospitalId = b.dataset.h; ctx.close(); rerender(); });
 }
 
+/* ---------- linked procedures panel ----------
+   Shows the case↔procedure link in BOTH directions, and lets the resident add a procedure to
+   an already-saved case without opening the edit form. This is the cheapest fix in the whole
+   change: the data was always there, it was just never rendered. */
+function openCaseProcedures(caseId) {
+  const c = byId(caseId);
+  if (!c) return;
+  const paint = () => {
+    const kids = linkedProcs(caseId);
+    const loose = procedureNames(c).filter(p => !kids.some(k => k.p === p));
+    ctx.body.innerHTML = `
+      <div class="banner info" style="margin-bottom:12px"><span class="bi">${svg("lma")}</span>
+        <div><b>${esc(entryTitle(c) || "Case")}</b> · ${esc(fmtDate(c.date))}<br>
+        <span class="muted small">Every procedure recorded here counts once in your totals, whether you added it inside the case or as its own entry.</span></div></div>
+      ${kids.length ? `<div class="stack" style="gap:8px">${kids.map(k => `
+        <div class="card flat" style="padding:11px 12px">
+          <div class="row" style="justify-content:space-between;gap:8px">
+            <div style="flex:1;min-width:0">
+              <div style="font-size:14px;font-weight:600">${esc(k.p)}</div>
+              <div class="muted tiny" style="margin-top:2px">${esc(k.role || "—")}${k.supervisor ? " · " + esc(k.supervisor) : ""} · ${esc(STATUS(k))}</div>
+            </div>
+            <button class="btn xs ghost" data-goto="${k.id}" aria-label="Open procedure">${svg("edit")}</button>
+          </div>
+        </div>`).join("")}</div>`
+        : `<div class="empty"><div class="big">${svg("checklist")}</div><p>No procedures recorded inside this case yet.</p></div>`}
+      ${loose.length ? `<div class="section-head"><h3>Listed but not linked</h3></div>
+        <p class="muted small">These were typed into the case before procedures were linked. They still count in reports.</p>
+        <div class="chips">${loose.map(p => `<span class="chip sm" style="opacity:.75">${esc(p)}</span>`).join("")}</div>` : ""}
+      <button class="btn block soft" style="margin-top:12px" data-kidadd>${svg("plus")} Add another procedure to this case</button>`;
+    $$("[data-goto]", ctx.s).forEach(b => b.onclick = () => { const id = b.dataset.goto; ctx.close(); const e = byId(id); if (e) openEntry(e.type, e.id); });
+    $("[data-kidadd]", ctx.s).onclick = () => {
+      openProcedurePicker(procedureNames(c), sel => {
+        const have = linkedProcs(caseId).map(k => k.p);
+        const add = sel.filter(p => !have.includes(p) && !(c.alsoProcedures || []).includes(p));
+        add.forEach(p => state.entries.push({
+          id: uid(), type:"proc", p, date: c.date, hospitalId: c.hospitalId,
+          role: c.role, supervisor: c.supervisor, attempts:1, success:"Yes",
+          linkedCase: c.id, status:"Pending", createdAt: nowISO(), updatedAt: nowISO(),
+          start: c.start, end: c.end, context:"Theatre"
+        }));
+        if (add.length) { save(); refresh(); toast(`${add.length} procedure${add.length > 1 ? "s" : ""} added to this case`); }
+        paint();
+      });
+    };
+  };
+  const ctx = Sheet.open({
+    title: "Procedures in this case", full: true,
+    footer: `<button class="btn primary block" data-cl>Done</button>`
+  });
+  paint();
+  $("[data-cl]", ctx.s).onclick = () => { ctx.close(); refresh(); };
+}
+
+function openParentCase(procEntry) {
+  const c = byId(procEntry.linkedCase);
+  if (!c) return;
+  const ctx = Sheet.open({
+    title: "Part of which case?",
+    body: `<button class="card flat" data-parent style="text-align:left;width:100%;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))">
+        <div class="row" style="gap:10px"><span class="ico" style="flex:0 0 auto">${svg("lma")}</span>
+        <span style="flex:1;min-width:0"><b class="small">${esc(entryTitle(c) || "Case")}</b>
+        <div class="muted tiny">${esc(fmtDate(c.date))}${c.supervisor ? " · " + esc(c.supervisor) : ""}</div></span>
+        <span class="muted">${svg("back")}</span></div>
+      </button>
+      <p class="muted small" style="margin-top:10px">This procedure belongs to that case. Tap to open the case and see everything else done for that patient.</p>`,
+    footer: `<button class="btn ghost block" data-cl>Close</button>`
+  });
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-parent]", ctx.s).onclick = () => { ctx.close(); openEntry(c.type, c.id); };
+}
+
+/* ---------- reusable procedure picker ----------
+   One sheet, used by: case "procedures done in this case", ICU "procedures performed",
+   Pain "key procedure". Keeping a single implementation means one vocabulary everywhere,
+   and one place where "add a procedure that isn't listed" lives. */
+function openProcedurePicker(selected, onDone, opts = {}) {
+  const multi = opts.multi !== false;
+  let sel = Array.isArray(selected) ? selected.slice() : (selected ? [selected] : []);
+  let q = "";
+  const ctx = Sheet.open({
+    title: opts.title || (multi ? "Procedures in this case" : "Choose procedure"),
+    full: true,
+    footer: `<button class="btn ghost wide" data-cl>Cancel</button><button class="btn primary wide" data-ok>${svg("check")} ${multi ? "Done" : "Use"}</button>`
+  });
+  const paint = () => {
+    const list = procedureList();
+    const needle = q.trim().toLowerCase();
+    const matches = needle ? list.filter(p => p.p.toLowerCase().includes(needle)) : list;
+    const exact = needle && list.some(p => p.p.toLowerCase() === needle);
+    const groups = REF.groups.map(g => ({ g, items: matches.filter(p => p.g === g.id) })).filter(x => x.items.length);
+    ctx.body.innerHTML = `
+      <div class="searchbar">${svg("search")}<input placeholder="Search ${list.length} procedures…" value="${esc(q)}" data-pq autocomplete="off"></div>
+      ${multi && sel.length ? `<div class="chips" style="margin:10px 0 4px">${sel.map(p => `<button type="button" class="chip sel" data-unpick="${esc(p)}">${svg("close")} ${esc(p)}</button>`).join("")}</div>` : ""}
+      ${needle && !exact && !matches.length ? `<button class="btn block soft" style="margin:10px 0" data-newproc>${svg("plus")} Add “${esc(q.trim())}” to my catalogue</button>` : ""}
+      ${groups.length ? groups.map(({ g, items }) => `
+        <div class="section-head"><h3>${svg(g.icon)} ${esc(g.n)}</h3><span class="muted tiny">${items.length}</span></div>
+        <div class="card tight" style="padding:4px 6px">
+          ${items.map(p => {
+            const on = sel.includes(p.p);
+            return `<button type="button" class="row" data-pick="${esc(p.p)}" style="width:100%;text-align:left;background:none;border:0;padding:10px 8px;gap:10px;border-bottom:1px solid var(--line-2)">
+              <span style="flex:1;min-width:0;font-size:14px">${esc(p.p)}</span>
+              ${on ? `<span class="tag ok">${svg("check")} added</span>` : `<span class="muted tiny">${svg("plus")}</span>`}
+            </button>`;
+          }).join("")}
+        </div>`).join("")
+        : `<div class="empty"><div class="big">${svg("search")}</div><p>Nothing matches “${esc(q)}”.</p></div>`}
+      ${needle && !exact && matches.length ? `<button class="btn block ghost" style="margin-top:14px" data-newproc>${svg("plus")} Not quite right? Add “${esc(q.trim())}” as a new procedure</button>` : ""}
+      <div style="height:10px"></div>`;
+
+    const inp = $("[data-pq]", ctx.s);
+    if (inp) {
+      inp.oninput = () => {
+        q = inp.value;
+        const pos = inp.selectionStart;
+        paint();
+        const again = $("[data-pq]", ctx.s);
+        if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+      };
+    }
+    $$("[data-pick]", ctx.s).forEach(b => b.onclick = () => {
+      const p = b.dataset.pick;
+      if (multi) { sel = sel.includes(p) ? sel.filter(x => x !== p) : sel.concat([p]); paint(); }
+      else { sel = [p]; finish(); }
+    });
+    $$("[data-unpick]", ctx.s).forEach(b => b.onclick = () => { sel = sel.filter(x => x !== b.dataset.unpick); paint(); });
+    const np = $("[data-newproc]", ctx.s);
+    if (np) np.onclick = () => addCustomProcedure(q.trim(), () => { q = ""; paint(); });
+  };
+  const finish = () => { ctx.close(); onDone(multi ? sel : (sel[0] || "")); };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-ok]", ctx.s).onclick = finish;
+}
+
+/* "add something that isn't listed, and use it again" — writes to the resident's own catalogue */
+function addCustomProcedure(name, done) {
+  const clean = String(name || "").trim();
+  if (!clean) return;
+  const list = state.settings.procedures || REF.procedures.map(p => ({ ...p }));
+  if (!state.settings.procedures) state.settings.procedures = list;
+  if (list.some(p => p.p.toLowerCase() === clean.toLowerCase())) {
+    toast(`“${clean}” is already in your catalogue`);
+    if (done) done();
+    return;
+  }
+  const d = { p: clean, g: "periop", t: 0 };
+  const ctx = Sheet.open({
+    title: "Add to my catalogue",
+    body: `<div class="banner info" style="margin-bottom:12px"><span class="bi">${svg("checklist")}</span>
+        <div><b>${esc(clean)}</b> will stay in your procedure list and appear in reports.</div></div>
+      <div data-host></div>`,
+    footer: `<button class="btn ghost wide" data-cl>Cancel</button><button class="btn primary wide" data-save>Add</button>`
+  });
+  const paint = () => {
+    $("[data-host]", ctx.s).innerHTML = FormUI.build([
+      { k:"g", l:"Which group?", t:"select", opts:REF.groups.map(g => ({ v:g.id, l:g.n })) },
+      { k:"t", l:"Suggested target count (optional)", t:"number", hint:"Leave 0 if your programme does not set a target for this." }
+    ], d);
+    FormUI.wire($("[data-host]", ctx.s), d, { rerender: paint });
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-save]", ctx.s).onclick = () => {
+    list.push({ p: clean, g: d.g || "periop", t: num(d.t) || 0 });
+    save();
+    ctx.close();
+    toast("Added to your catalogue", [{ label:"Catalogue", fn: () => goThen("settings", openProcedureSheet) }], 4000);
+    if (done) done();
+  };
+}
+
 /* common chip row: hospital + date + time-now for every quick form */
 function contextBar(draft, rerender) {
   return `<div class="row" style="gap:7px;margin-bottom:12px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">
@@ -2190,10 +2520,11 @@ const F = {
       { k:"caseType", l:"Surgical specialty", t:"select", opts:REF.caseTypes }
     ]},
     { k:"specialty", l:"Anaesthesia sub-specialty", t:"chips", opts:REF.specialties },
-    { t:"row", fields:[
-      { k:"technique", l:"Technique", t:"select", opts: REF.techniques },
-      { k:"airway", l:"Airway used", t:"select", opts:REF.airway }
-    ]},
+    { k:"techniques", l:"How was the anaesthetic provided?", t:"chips", multi:true, opts:REF.techniques,
+      hint:"Tap all that apply — a case can be GA and a block at the same time" },
+    { k:"airway", l:"Airway used", t:"select", opts:REF.airway,
+      when: d => techniqueAtoms(d).includes("GA"),
+      hint:"Shown because GA is ticked" },
     { k:"role", l:"Your role", t:"chips", opts:REF.roles },
     { t:"row", fields:[
       { k:"asa", l:"ASA", t:"chips", opts:REF.asa },
@@ -2209,10 +2540,8 @@ const F = {
     { k:"incident", l:"Critical incident / safety event", t:"switch", hint:"Reported or discussed with supervisor" },
     { k:"learning", l:"Reflection / learning points", t:"textarea", rows:3, dictate:true, hint:"Two lines today beats nothing tomorrow" },
     { k:"notes", l:"Other notes", t:"textarea", rows:2, dictate:true },
-    { k:"alsoProcedures", l:"Also log procedures done in this case", t:"chips", multi:true, opts:() => [
-      "Intubation – direct laryngoscopy","Supraglottic airway insertion (LMA)","Spinal anaesthesia","Epidural – lumbar",
-      "Arterial line – radial","Central venous catheter – internal jugular","Adductor canal block","Transversus abdominis plane block"
-    ], hint:"Creates linked procedure entries automatically" },
+    { k:"alsoProcedures", l:"Procedures done in this case", t:"procadd",
+      hint:"Search all " + procedureList().length + " procedures — or add your own and reuse it" },
     { k:"attachments", l:"Evidence", t:"files" }
   ],
   proc: d => [
@@ -2238,7 +2567,7 @@ const F = {
       { k:"diagnosis", l:"Primary diagnosis / reason for referral", t:"text", ph:"e.g. Septic shock", req:true },
       { k:"ventilator", l:"Respiratory support", t:"select", opts:["Invasive","NIV / CPAP","HFNC","Spontaneous"] }
     ]},
-    { k:"procsDone", l:"Procedures performed", t:"chips", multi:true, opts:() => procedureList().filter(p => p.g === "icu" || p.g === "vascular").slice(0, 18).map(p => p.p) },
+    { k:"procsDone", l:"Procedures performed", t:"procadd", hint:"Search all procedures — or add your own and reuse it" },
     { t:"row", fields:[
       { k:"supervisor", l:"Consultant / senior", t:"supervisor" },
       { k:"beds", l:"Patients reviewed", t:"stepper" }
@@ -2393,9 +2722,30 @@ function newDraft(type, prefill = {}) {
   return Object.assign(base, prefill);
 }
 
+/* Forms are static functions in F; custom lists are appended here so a resident-created
+   category needs no code change anywhere else. */
+function fieldsFor(type, draft) {
+  const base = (F[type] || (() => []))(draft);
+  const lists = (typeof customListsFor === "function") ? customListsFor(type) : [];
+  if (!lists.length) return base;
+  const extra = lists.map(l => ({
+    k: "custom." + l.id,
+    l: l.name,
+    t: "customlist",
+    list: l.id,
+    hint: (l.items || []).length ? `${(l.items || []).length} item${(l.items || []).length === 1 ? "" : "s"} · counted in reports` : "No items yet — add one now"
+  }));
+  /* insert before the Evidence/attachments block so notes stay last */
+  const at = base.findIndex(f => f && f.k === "attachments");
+  if (at === -1) return base.concat(extra);
+  return base.slice(0, at).concat(extra, base.slice(at));
+}
+
 function openEntry(type, id, prefill) {
   const existing = id ? byId(id) : null;
   const draft = existing ? JSON.parse(JSON.stringify(existing)) : newDraft(type, prefill || {});
+  /* custom list answers are stored nested but edited flat; bridge them here */
+  Object.keys(draft.custom || {}).forEach(k => { draft["custom." + k] = draft.custom[k]; });
   const isNew = !existing;
   const typeMeta = TYPES[type] || { n:type, icon:"file" };
 
@@ -2408,7 +2758,7 @@ function openEntry(type, id, prefill) {
   });
 
   function paint() {
-    const fields = F[type](draft);
+    const fields = fieldsFor(type, draft);
     ctx.body.innerHTML = "";
     const qd = document.createElement("div");
     qd.innerHTML = contextBar(draft, paint) + dateQuickBar(draft);
@@ -2446,6 +2796,9 @@ function openEntry(type, id, prefill) {
     Sheet.open({
       title: "Entry options",
       body: `<div class="stack">
+        ${type === "case" ? `<button class="btn block" data-kids>${svg("checklist")} Procedures in this case${linkedProcs(draft.id).length ? ` (${linkedProcs(draft.id).length})` : ""}</button>` : ""}
+        ${type === "proc" && draft.linkedCase ? `<button class="btn block" data-parentcase>${svg("link")} Part of a case — open it</button>` : ""}
+        <button class="btn block" data-tmplsave>${svg("copy")} Save as template</button>
         <button class="btn block" data-dup2>${svg("copy")} Duplicate to today</button>
         <button class="btn block" data-hist>${svg("clock")} View change history</button>
         <button class="btn block" data-del style="color:var(--bad)">${svg("trash")} Delete entry</button>
@@ -2462,6 +2815,12 @@ function openEntry(type, id, prefill) {
       }
     };
     $("[data-hist]", s.s).onclick = () => { s.close(); showHistory(id); };
+    const tsBtn = $("[data-tmplsave]", s.s);
+    if (tsBtn) tsBtn.onclick = () => { s.close(); const e = byId(id); saveAsTemplate(type, e || draft); };
+    const kidsBtn = $("[data-kids]", s.s);
+    if (kidsBtn) kidsBtn.onclick = () => { s.close(); openCaseProcedures(id); };
+    const pcBtn = $("[data-parentcase]", s.s);
+    if (pcBtn) pcBtn.onclick = () => { s.close(); const e = byId(id); if (e) openParentCase(e); };
   };
   $("[data-save]", ctx.s).onclick = () => { saveEntry(type, draft, existing ? existing.id : null, ctx); };
 
@@ -2493,9 +2852,32 @@ function saveEntry(type, draft, id, ctx) {
   if (type === "elog" && !clean.title) warn.push("what was assessed");
   if (type === "teaching" && !clean.title) warn.push("title");
 
+  /* custom list answers arrive as flat "custom.<listId>" keys from the form; store them
+     nested so a deleted list can be removed without disturbing anything else */
+  const custom = {};
+  Object.keys(clean).forEach(k => {
+    if (!k.startsWith("custom.")) return;
+    const id = k.slice(7);
+    const val = clean[k];
+    if (Array.isArray(val) && val.length) custom[id] = val;
+    delete clean[k];
+  });
+  clean.custom = Object.assign({}, (byId(id) || {}).custom || {}, custom);
+  Object.keys(clean.custom).forEach(k => { if (!clean.custom[k] || !clean.custom[k].length) delete clean.custom[k]; });
+
   clean.type = type;
   clean.updatedAt = nowISO();
   clean.editedCount = (byId(id)?.editedCount || 0) + (id ? 1 : 0);
+
+  /* technique atoms are the source of truth; `technique` stays as the primary string so that
+     every existing consumer (counting engine, Excel map, "cases by technique", recents) and
+     every older backup file keeps working unchanged. */
+  if (type === "case") {
+    const atoms = techniqueAtoms(clean);
+    clean.techniques = atoms;
+    clean.technique = atoms[0] || "";
+    if (!atoms.includes("GA")) clean.airway = clean.airway || "";
+  }
 
   if (id) {
     const prev = byId(id);
@@ -2508,17 +2890,19 @@ function saveEntry(type, draft, id, ctx) {
       auditLog("edited-after-signoff", `${entryTitle(clean)} (${prev.date})`);
     }
     state.entries[idx] = clean;
+    if (typeof Undo !== "undefined") Undo.label(`editing ${entryTitle(clean)}`);
     auditLog("update", `${type}: ${entryTitle(clean)}`);
   } else {
     clean.id = uid();
     clean.createdAt = nowISO();
+    if (typeof Undo !== "undefined") Undo.label(`adding ${entryTitle(clean)}`);
     clean.status = clean.status || "Pending";
     state.entries.push(clean);
     auditLog("create", `${type}: ${entryTitle(clean)}`);
     // remember recents
     const rec = newDraft(type);
     if (type === "case") {
-      state.settings.recents.case = { specialty:clean.specialty, technique:clean.technique, role:clean.role, caseType:clean.caseType, airway:clean.airway, urgency:clean.urgency };
+      state.settings.recents.case = { specialty:clean.specialty, techniques:Array.isArray(clean.techniques) ? clean.techniques : [], role:clean.role, caseType:clean.caseType, airway:clean.airway, urgency:clean.urgency };
     }
   }
 
@@ -2527,7 +2911,8 @@ function saveEntry(type, draft, id, ctx) {
     const existingProcs = activeEntries().filter(e => e.type === "proc" && e.linkedCase === clean.id).map(e => e.p);
     clean.alsoProcedures.filter(p => !existingProcs.includes(p)).forEach(p => {
       state.entries.push({
-        id: uid(), type:"proc", p, date: clean.date, role: clean.role, supervisor: clean.supervisor,
+        id: uid(), type:"proc", p, date: clean.date, hospitalId: clean.hospitalId,
+        role: clean.role, supervisor: clean.supervisor,
         attempts: 1, success:"Yes", linkedCase: clean.id, status:"Pending", createdAt: nowISO(), updatedAt: nowISO(),
         start: clean.start, end: clean.end, context:"Theatre"
       });
@@ -2572,10 +2957,22 @@ function duplicateEntry(id) {
 
 function softDelete(id, immediate = false) {
   const e = byId(id); if (!e) return;
+  const orphans = e.type === "case" ? linkedProcs(id) : [];
+  if (typeof Undo !== "undefined") Undo.label(`deleting ${entryTitle(e)}`);
   e.deletedAt = nowISO();
   auditLog("delete", `${e.type}: ${entryTitle(e)}`);
   save(); refresh();
-  if (!immediate) toast(`Deleted ${entryTitle(e)}`, [{ label:"Undo", fn: () => { e.deletedAt = null; save(); refresh(); } }], 5000);
+  if (immediate) return;
+  if (orphans.length) {
+    /* The procedures really did happen, so they are NOT deleted silently. The resident is
+       asked, because the usual reason for deleting a case is that the whole record was wrong. */
+    toast(`Case deleted — ${orphans.length} procedure${orphans.length > 1 ? "s" : ""} kept`, [
+      { label:"Undo", fn: () => { e.deletedAt = null; save(); refresh(); } },
+      { label:"Trash them too", fn: () => { orphans.forEach(o => { o.deletedAt = nowISO(); }); save(); refresh(); toast(`${orphans.length} procedure${orphans.length > 1 ? "s" : ""} trashed`); } }
+    ], 6500);
+    return;
+  }
+  toast(`Deleted ${entryTitle(e)}`, [{ label:"Undo", fn: () => { e.deletedAt = null; save(); refresh(); } }], 5000);
 }
 function restoreEntry(id) { const e = byId(id); if (!e) return; e.deletedAt = null; save(); refresh(); toast("Restored"); }
 function purgeEntry(id) { state.entries = state.entries.filter(e => e.id !== id); save(); refresh(); }
@@ -2648,50 +3045,95 @@ function openMultiCase() {
     date: t,
     hospitalId: (currentHospital() || {}).id || "",
     supervisor: "",
-    technique: "GA – ETT",
+    techniques: ["GA"],
+    airway: "Endotracheal tube",
     role: "Performed under direct supervision",
     caseType: "General",
-    rows: [{ procedure: "", start: "", end: "" }, { procedure: "", start: "", end: "" }, { procedure: "", start: "", end: "" }]
+    listName: "",
+    rows: [{ procedure: "", start: "", end: "", procs: [] }, { procedure: "", start: "", end: "", procs: [] }, { procedure: "", start: "", end: "", procs: [] }]
   };
   const ctx = Sheet.open({ title: "Log a theatre list", full: true,
     footer: `<button class="btn ghost" data-cl>Cancel</button><button class="btn primary wide" data-save>${svg("check")} Save list</button>` });
 
   const paint = () => {
     const hosp = hospitalById(base.hospitalId);
+    const filled = base.rows.filter(r => (r.procedure || "").trim());
     ctx.body.innerHTML = `
-      <div class="banner info" style="margin-bottom:12px"><span class="bi">${svg("copy")}</span>
-        <div>Same date, site, technique and supervisor for the whole list. Add one row per case — details can be edited later like any other entry.</div></div>
+      <div class="banner info" style="margin-bottom:12px"><span class="bi">${svg("grid")}</span>
+        <div>Set the day once — site, technique, airway, supervisor — then one row per case.
+        Anything a case picks up here carries through to every entry, and each row can hold its own procedures.</div></div>
+
       <div class="card tight">
         <div class="multicase-row">
           <div class="field" style="margin:0"><label>Date</label><input type="date" value="${esc(base.date)}" data-mc="date"></div>
-          <div class="field" style="margin:0"><label>Technique</label><input value="${esc(base.technique)}" data-mc="technique" list="mcTech"></div>
+          <div class="field" style="margin:0"><label>List name <span class="muted tiny">optional</span></label><input value="${esc(base.listName)}" data-mc="listName" placeholder="e.g. CEPOD, List 3"></div>
         </div>
         <div class="field"><label>Hospital</label><button class="inp" style="text-align:left" data-mchosp>${esc(hosp ? hospitalName(hosp) : "Choose hospital")}</button></div>
+        <div class="field"><label>How was the anaesthetic provided?</label>
+          <div class="chips" data-mctech>${REF.techniques.map(x => `<button type="button" class="chip ${base.techniques.includes(x) ? "sel" : ""}" data-techval="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+          <div class="hint">Applies to every case in the list. Change one case afterwards if it differed.</div>
+        </div>
+        <div class="multicase-row">
+          <div class="field" style="margin:0"><label>Airway</label>
+            <select data-mc="airway">${REF.airway.map(x => `<option value="${esc(x)}" ${x === base.airway ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
+          <div class="field" style="margin:0"><label>Your role</label>
+            <select data-mc="role">${REF.roles.map(x => `<option value="${esc(x)}" ${x === base.role ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
+        </div>
         <div class="field" style="margin-bottom:0"><label>Supervisor</label><input value="${esc(base.supervisor)}" data-mc="supervisor" list="mcSup" placeholder="Consultant present for the list"></div>
       </div>
-      <div class="section-head"><h3>Cases</h3><span class="muted tiny">${base.rows.filter(r => r.procedure.trim()).length} filled</span></div>
-      <div class="card tight">
-        ${base.rows.map((r, i) => `<div style="display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line-2)">
-          <div class="muted tiny" style="padding-top:10px">${i + 1}</div>
-          <div>
-            <input class="inp" data-row="${i}" data-k="procedure" value="${esc(r.procedure)}" placeholder="Procedure" list="mcProc">
-            <div class="row" style="gap:6px;margin-top:6px">
-              <input class="inp" type="time" data-row="${i}" data-k="start" value="${esc(r.start)}" style="flex:1;padding:8px 10px;font-size:13px">
-              <input class="inp" type="time" data-row="${i}" data-k="end" value="${esc(r.end)}" style="flex:1;padding:8px 10px;font-size:13px">
-              <button class="btn xs ghost" data-delrow="${i}" aria-label="Remove row">${svg("close")}</button>
+
+      <div class="section-head"><h3>Cases</h3><span class="muted tiny">${filled.length} filled</span></div>
+      <div class="stack" style="gap:8px">
+        ${base.rows.map((r, i) => {
+          const dur = r.start && r.end ? minutesBetween(r.start, r.end) : 0;
+          return `<div class="card tight" style="padding:11px 12px">
+            <div class="row" style="gap:8px;align-items:center;margin-bottom:7px">
+              <span class="tag" style="flex:0 0 auto">${i + 1}</span>
+              <input class="inp inp-sm" style="flex:1;min-width:0;margin:0" data-row="${i}" data-k="procedure" value="${esc(r.procedure)}" placeholder="Procedure / surgery" list="mcProc">
+              <button class="btn xs ghost" data-delrow="${i}" aria-label="Remove row" style="min-width:30px">${svg("close")}</button>
             </div>
-          </div></div>`).join("")}
-        <button class="btn ghost block" style="margin-top:10px" data-addrow>${svg("plus")} Add another case</button>
+            <div class="row" style="gap:6px;align-items:center">
+              <input class="inp inp-sm" type="time" data-row="${i}" data-k="start" value="${esc(r.start)}" style="flex:1;padding:8px 10px;font-size:13px" aria-label="Start">
+              <input class="inp inp-sm" type="time" data-row="${i}" data-k="end" value="${esc(r.end)}" style="flex:1;padding:8px 10px;font-size:13px" aria-label="End">
+              <button class="btn xs ghost" data-nowrow="${i}" title="Start now" aria-label="Start now" style="min-width:30px">${svg("clock")}</button>
+              ${dur ? `<span class="muted tiny" style="flex:0 0 auto">${hoursLabel(dur)}</span>` : ""}
+            </div>
+            <div class="row" style="gap:6px;margin-top:7px;align-items:center;flex-wrap:wrap">
+              ${(r.procs || []).map(p => `<span class="tag accent">${esc(p)}</span>`).join("")}
+              <button class="btn xs ghost" data-rowproc="${i}">${svg("plus")} ${(r.procs || []).length ? "Edit procedures" : "Procedures in this case"}</button>
+            </div>
+          </div>`;
+        }).join("")}
       </div>
+      <button class="btn ghost block" style="margin-top:10px" data-addrow>${svg("plus")} Add another case</button>
       <datalist id="mcProc">${presets.slice(0, 200).map(p => `<option value="${esc(p.p || p)}">`).join("")}</datalist>
-      <datalist id="mcTech">${(REF.techniques || []).map(x => `<option value="${esc(x)}">`).join("")}</datalist>
       <datalist id="mcSup">${(state.settings.supervisors || []).map(x => `<option value="${esc(x.name)}">`).join("")}</datalist>
       <div style="height:12px"></div>`;
 
-    $$("[data-mc]", ctx.s).forEach(el => el.oninput = el.onchange = () => { base[el.dataset.mc] = el.value; if (el.dataset.mc === "date") return; });
-    $$("[data-row]", ctx.s).forEach(el => el.oninput = () => { base.rows[+el.dataset.row][el.dataset.k] = el.value; });
+    $$("[data-mc]", ctx.s).forEach(el => {
+      const h = () => { base[el.dataset.mc] = el.value; };
+      el.oninput = h; el.onchange = h;
+    });
+    $$("[data-mctech]", ctx.s).forEach(w => w.onclick = ev => {
+      const b = ev.target.closest("[data-techval]");
+      if (!b) return;
+      const val = b.dataset.techval;
+      base.techniques = base.techniques.includes(val) ? base.techniques.filter(x => x !== val) : base.techniques.concat([val]);
+      paint();
+    });
+    $$("[data-row]", ctx.s).forEach(el => { el.oninput = () => { base.rows[+el.dataset.row][el.dataset.k] = el.value; }; });
+    $$("[data-nowrow]", ctx.s).forEach(b => b.onclick = () => {
+      const r = base.rows[+b.dataset.nowrow];
+      if (!r.start) r.start = timeNow();
+      r.end = addMinutes(r.start, 60);
+      paint();
+    });
+    $$("[data-rowproc]", ctx.s).forEach(b => b.onclick = () => {
+      const i = +b.dataset.rowproc;
+      openProcedurePicker(base.rows[i].procs || [], arr => { base.rows[i].procs = arr; paint(); });
+    });
     $$("[data-delrow]", ctx.s).forEach(b => b.onclick = () => { if (base.rows.length > 1) { base.rows.splice(+b.dataset.delrow, 1); paint(); } });
-    $("[data-addrow]", ctx.s).onclick = () => { base.rows.push({ procedure: "", start: "", end: "" }); paint(); };
+    $("[data-addrow]", ctx.s).onclick = () => { base.rows.push({ procedure: "", start: "", end: "", procs: [] }); paint(); };
     $("[data-mchosp]", ctx.s).onclick = () => {
       const c = Sheet.open({ title: "Hospital", body: `<div class="stack">${activeHospitals().map(h => `<button class="item" data-h="${h.id}"><span class="ico">${svg("hospital")}</span><span class="body"><span class="t">${esc(h.name)}</span><span class="s">${esc(h.city || "")}</span></span></button>`).join("")}</div>` });
       $$("[data-h]", c.s).forEach(b2 => b2.onclick = () => { base.hospitalId = b2.dataset.h; c.close(); paint(); });
@@ -2703,21 +3145,36 @@ function openMultiCase() {
   $("[data-save]", ctx.s).onclick = () => {
     const filled = base.rows.filter(r => (r.procedure || "").trim());
     if (!filled.length) return toast("Add at least one case");
-    let made = 0;
+    if (!base.techniques.length && !confirmSheet) { /* never block */ }
+    let made = 0, kids = 0;
     filled.forEach(r => {
       const d = newDraft("case", {
         date: base.date, hospitalId: base.hospitalId, supervisor: base.supervisor,
-        technique: base.technique, role: base.role, caseType: base.caseType,
-        procedure: r.procedure.trim(), start: r.start, end: r.end
+        techniques: base.techniques.slice(), airway: base.airway, role: base.role, caseType: base.caseType,
+        procedure: r.procedure.trim(), start: r.start, end: r.end, listName: base.listName || ""
       });
-      d.cppd = 1;
-      state.entries.push(Object.assign(d, { id: uid(), createdAt: nowISO(), updatedAt: nowISO(), status: "Pending" }));
+      const caseId = uid();
+      d.techniques = base.techniques.slice();
+      d.technique = d.techniques[0] || "";
+      state.entries.push(Object.assign(d, { id: caseId, type:"case", createdAt: nowISO(), updatedAt: nowISO(), status: "Pending" }));
       made++;
+      /* procedures picked on the row become linked procedure entries, exactly as if they had
+         been added inside the case form — one code path, one set of totals. */
+      (r.procs || []).forEach(p => {
+        state.entries.push({
+          id: uid(), type:"proc", p, date: base.date, hospitalId: base.hospitalId,
+          role: base.role, supervisor: base.supervisor, attempts:1, success:"Yes",
+          linkedCase: caseId, status:"Pending", createdAt: nowISO(), updatedAt: nowISO(),
+          start: r.start, end: r.end, context:"Theatre"
+        });
+        kids++;
+      });
     });
     save(); refresh(); maybeSnapshot();
     ctx.close();
     Router.go("log");
-    toast(`${made} case${made === 1 ? "" : "s"} added to your logbook`, [{ label:"Progress", fn: () => Router.go("progress") }], 4500);
+    const msg = `${made} case${made === 1 ? "" : "s"}${kids ? ` and ${kids} procedure${kids === 1 ? "" : "s"}` : ""} added`;
+    toast(msg, [{ label:"Progress", fn: () => Router.go("progress") }], 4500);
   };
 }
 
@@ -3188,11 +3645,15 @@ function openAddPicker() {
         <div class="row" style="gap:10px;align-items:center"><span style="color:var(--accent)">${svg("grid")}</span>
         <span style="flex:1"><b class="small" style="display:block">A whole theatre list</b><span class="muted tiny">Several cases in one screen — fastest way to catch up</span></span>
         <span class="tag accent">new</span></div></button>
+      ${(() => { const t = templates(); if (!t.length) return "";
+        return `<div class="section-head"><h3>My templates</h3><span class="muted tiny">${t.length}</span></div>
+        <div class="list">${t.slice().sort((a, b) => (b.used || 0) - (a.used || 0)).slice(0, 6).map(x => `<button class="item" data-tmpl="${x.id}"><span class="ico">${svg(x.icon || (TYPES[x.type] || {}).icon || "file")}</span><span class="body"><span class="t">${esc(x.name)}</span><span class="s">${esc((TYPES[x.type] || {}).n || x.type)}${x.used ? " · used " + x.used + "×" : ""}</span></span></button>`).join("")}</div>`; })()}
       <div class="list">${items.map(i => `<button class="item" data-pick="${i.t}"><span class="ico">${svg(i.i)}</span><span class="body"><span class="t">${esc(i.l)}</span><span class="s">${esc(i.s)}</span></span></button>`).join("")}</div>
       <div style="height:8px"></div>`,
     footer: `<button class="btn ghost block" data-x3>Cancel</button>`
   });
   $$("[data-pick]", ctx.s).forEach(b => b.onclick = () => { ctx.close(); openEntry(b.dataset.pick); });
+  $$("[data-tmpl]", ctx.s).forEach(b => b.onclick = () => { ctx.close(); setTimeout(() => useTemplate(b.dataset.tmpl), 120); });
   const mc = $("[data-multicase]", ctx.s); if (mc) mc.onclick = () => { ctx.close(); setTimeout(openMultiCase, 260); };
   $("[data-x3]", ctx.s).onclick = ctx.close;
 }
@@ -3928,7 +4389,7 @@ const STATUS = e => e.deletedAt ? "Deleted" : (e.signature || e.status === "Appr
 
 /* ---------- canonical field maps for tabular export ---------- */
 const EXPORT_FIELDS = {
-  case: [["date","Date"],["hospital","Hospital"],["procedure","Procedure"],["caseType","Surgical specialty"],["specialty","Sub-specialty"],["technique","Technique"],["role","Role"],["asa","ASA"],["urgency","Urgency"],["start","Start"],["end","End"],["duration","Duration (min)"],["supervisor","Supervisor"],["airway","Airway"],["complication","Complication"],["route","Route"],["incident","Incident"],["learning","Learning points"],["notes","Notes"],["tags","Tags"],["status","Status"],["assessor","Signed by"],["signedDate","Signed on"],["updatedAt","Last updated"]],
+  case: [["date","Date"],["hospital","Hospital"],["procedure","Procedure"],["caseType","Surgical specialty"],["specialty","Sub-specialty"],["technique","Technique (primary)"],["techniques","Techniques (all)"],["proceduresInCase","Procedures in this case"],["role","Role"],["asa","ASA"],["urgency","Urgency"],["start","Start"],["end","End"],["duration","Duration (min)"],["supervisor","Supervisor"],["airway","Airway"],["complication","Complication"],["route","Route"],["incident","Incident"],["learning","Learning points"],["notes","Notes"],["tags","Tags"],["status","Status"],["assessor","Signed by"],["signedDate","Signed on"],["updatedAt","Last updated"]],
   proc: [["date","Date"],["hospital","Hospital"],["p","Procedure"],["group","Group"],["role","Role"],["attempts","Attempts"],["success","Success"],["supervisor","Supervisor"],["context","Context"],["complication","Complication"],["tips","Learning"],["notes","Notes"],["status","Status"],["assessor","Signed by"],["signedDate","Signed on"]],
   icu: [["date","Date"],["mode","Shift"],["start","Start"],["end","End"],["beds","Patients"],["diagnosis","Diagnosis"],["ventilator","Support"],["procsDone","Procedures"],["supervisor","Consultant"],["vitals","Support details"],["learning","Learning"],["notes","Notes"],["status","Status"]],
   pain: [["date","Date"],["mode","Session"],["start","Start"],["end","End"],["patients","Patients"],["p","Procedure"],["diagnosis","Diagnosis"],["technique","Technique"],["outcome","Outcome"],["supervisor","Supervisor"],["learning","Learning"],["status","Status"]],
@@ -3945,6 +4406,8 @@ function rowFor(type, e) {
   fields.forEach(([k, label]) => {
     let v = e[k];
     if (k === "group") v = (procedureList().find(p => p.p === e.p) || {}).g || "";
+    if (k === "techniques") v = techniqueAtoms(e);
+    if (k === "proceduresInCase") v = e.type === "case" ? procedureNames(e) : "";
     if (k === "hospital") v = hospitalName(hospitalById(e.hospitalId)) || "";
     if (k === "duration") v = e.start && e.end ? minutesBetween(e.start, e.end) : "";
     if (k === "cpdCat") v = (REF.cpdCategories.find(c => c.id === String(e.cpdCat)) || {}).n || e.cpdCat || "";
@@ -4073,6 +4536,9 @@ async function importBackupFile(file) {
   }
   if (!data.entries || !Array.isArray(data.entries)) return toast("No entries found in that file");
   if (!data.hospitals || !data.hospitals.length) toast("This backup predates hospital lists — sites will need re-adding", [], 5000);
+  /* a backup written by v3.3.5 or earlier carries single `technique` strings only — derive
+     the atoms on the way in so restored entries behave exactly like freshly logged ones */
+  if (typeof healTechniques === "function") healTechniques(data);
   openRestoreSheet(data);
 }
 function openRestoreSheet(data, opts = {}) {
@@ -4437,8 +4903,8 @@ function reportPortfolio(list) {
 }
 function reportTable(type, rows) {
   if (type === "case") {
-    return `<table class="data"><thead><tr><th>Date</th><th>Hospital</th><th>Procedure</th><th>Specialty</th><th>Technique</th><th>Role</th><th>ASA</th><th>Min</th><th>Supervisor</th><th>Signed</th></tr></thead><tbody>
-    ${rows.map(e => `<tr><td>${esc(e.date)}</td><td>${esc((hospitalById(e.hospitalId) || {}).short || hospitalName(hospitalById(e.hospitalId)) || "")}</td><td>${esc(e.procedure || "")}</td><td>${esc(e.specialty || e.caseType || "")}</td><td>${esc(e.technique || "")}</td><td>${esc(e.role || "")}</td><td>${esc(e.asa || "")}</td><td>${e.start && e.end ? minutesBetween(e.start, e.end) : ""}</td><td>${esc(e.supervisor || "")}</td><td>${e.signature ? "✓" : ""}</td></tr>`).join("")}</tbody></table>`;
+    return `<table class="data"><thead><tr><th>Date</th><th>Hospital</th><th>Procedure</th><th>Specialty</th><th>Technique(s)</th><th>Also done</th><th>Role</th><th>ASA</th><th>Min</th><th>Supervisor</th><th>Signed</th></tr></thead><tbody>
+    ${rows.map(e => `<tr><td>${esc(e.date)}</td><td>${esc((hospitalById(e.hospitalId) || {}).short || hospitalName(hospitalById(e.hospitalId)) || "")}</td><td>${esc(e.procedure || "")}</td><td>${esc(e.specialty || e.caseType || "")}</td><td>${esc(techniqueAtoms(e).join(", "))}</td><td>${esc(procedureNames(e).join(", "))}</td><td>${esc(e.role || "")}</td><td>${esc(e.asa || "")}</td><td>${e.start && e.end ? minutesBetween(e.start, e.end) : ""}</td><td>${esc(e.supervisor || "")}</td><td>${e.signature ? "✓" : ""}</td></tr>`).join("")}</tbody></table>`;
   }
   if (type === "proc") {
     return `<table class="data"><thead><tr><th>Date</th><th>Procedure</th><th>Role</th><th>Att.</th><th>Success</th><th>Supervisor</th><th>Signed</th></tr></thead><tbody>
@@ -4459,8 +4925,24 @@ function reportRotation(list, from, to) {
   const cpd = list.filter(e => e.type === "cpd");
   const bySpecialty = {};
   cases.forEach(e => { const k = e.specialty || e.caseType || "Other"; bySpecialty[k] = (bySpecialty[k] || 0) + 1; });
+  /* Counted per ATOM, so a GA+block case appears in both rows. The heading says "involving"
+     and the note says so too — this must never look like a total that should reach 100%. */
   const byTech = {};
-  cases.forEach(e => { const k = e.technique || "Other"; byTech[k] = (byTech[k] || 0) + 1; });
+  cases.forEach(e => { techniqueAtoms(e).forEach(k => byTech[k] = (byTech[k] || 0) + 1); });
+  /* Bundles are derived, never entered: whatever combination actually happened, the resident
+     gets it for free because each procedure carries a linkedCase back to the case. */
+  const bundles = {};
+  cases.forEach(e => {
+    const atoms = techniqueAtoms(e);
+    const parts = procedureNames(e);
+    if (!parts.length) return;
+    /* don't print "Spinal + Spinal anaesthesia" — drop a procedure whose name only restates
+       the technique atom already in the line. It is still counted in the Procedures table. */
+    const shown = parts.filter(p => !atoms.some(a => String(p).toLowerCase().startsWith(String(a).toLowerCase())));
+    /* if that leaves nothing but the atoms, the line is just the atoms */
+    const label = (atoms.length ? [...atoms, ...shown] : parts).join(" + ");
+    bundles[label] = (bundles[label] || 0) + 1;
+  });
   const procCounts = {};
   procs.forEach(e => procCounts[e.p] = (procCounts[e.p] || 0) + 1);
   return `
@@ -4468,12 +4950,18 @@ function reportRotation(list, from, to) {
     <p class="small">Period <b>${esc(from || "—")} → ${esc(to || "—")}</b>. ${cases.length} cases, ${procs.length} procedures, ${Math.round(cpd.reduce((a, e) => a + num(e.hours), 0))} CPD credits, ${list.length} total entries.</p>
     <div class="grid g2" style="margin-top:10px">
       <div><h4>Cases by specialty</h4><table class="data"><tbody>${Object.entries(bySpecialty).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("")}</tbody></table></div>
-      <div><h4>Cases by technique</h4><table class="data"><tbody>${Object.entries(byTech).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("")}</tbody></table></div>
+      <div><h4>Cases involving each technique</h4><table class="data"><tbody>${Object.entries(byTech).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("")}</tbody></table>
+        <p class="muted tiny" style="margin-top:6px">A case can involve more than one technique, so these rows add up to more than the case count.</p></div>
     </div>
   </div>
   <div class="card" style="margin-top:10px"><h3>Sites &amp; hospitals</h3><table class="data"><tbody>
     ${Object.entries(list.reduce((a, e) => { const k = hospitalName(hospitalById(e.hospitalId)) || "Not recorded"; a[k] = (a[k] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || "<tr><td>No entries</td></tr>"}
   </tbody></table></div>
+  <div class="card" style="margin-top:10px"><h3>Combinations actually performed</h3>
+    <p class="muted small">Built automatically from the procedures recorded inside each case — you do not enter these anywhere.</p>
+    <table class="data"><tbody>
+    ${Object.entries(bundles).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || "<tr><td>No case has a procedure recorded inside it yet</td></tr>"}
+    </tbody></table></div>
   <div class="card" style="margin-top:10px"><h3>Procedures</h3><table class="data"><tbody>
     ${Object.entries(procCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || "<tr><td>No procedures</td></tr>"}
   </tbody></table></div>
@@ -4901,8 +5389,10 @@ Views.settings = () => {
   <div class="section-head"><h3>Logging</h3></div>
   <div class="card tight" style="padding:3px 15px">
     ${row("grid", "Procedure catalogue", `${procedureList().length} procedures in ${REF.groups.length} groups`, "proc")}
-    ${row("sparkle", "Quick buttons", `${quickTemplates().filter(q => !q.hidden).length} shown on home`, "quick")}
+    ${row("grid", "Quick buttons", `${quickTemplates().filter(q => !q.hidden).length} shown on home`, "quick")}
     ${row("sliders", "Supervisors", (state.settings.supervisors || []).length + " saved names", "supervisors")}
+    ${row("folder", "My lists", customLists().length ? `${customLists().length} list${customLists().length === 1 ? "" : "s"} · your own categories` : "Add your own categories", "lists")}
+    ${row("copy", "My templates", templates().length ? `${templates().length} template${templates().length === 1 ? "" : "s"}` : "Save a case shape, reuse it", "templates")}
   </div>
 
   <div class="section-head"><h3>Appearance</h3></div>
@@ -4970,6 +5460,9 @@ Views.settingsAfter = () => {
     if (k === "proc") openProcedureSheet();
     if (k === "quick") openQuickSheet();
     if (k === "supervisors") openSupervisorsSheet();
+    if (k === "lists") openCustomListsSheet();
+    if (k === "templates") openTemplatesSheet();
+    if (k === "autobackups") openAutoBackupsSheet();
     if (k === "demo") demoSheet();
     if (k === "data") openDataSheet();
     if (k === "privacy") openPrivacySheet();
@@ -5005,6 +5498,11 @@ Views.settingsAfter = () => {
     b.classList.toggle("on", !!state.settings[k]);
     save();
   });
+  const as_ = $("[data-autosched]");
+  if (as_) as_.onchange = () => {
+    state.settings.backupSchedule = as_.value; save(); renderView("settings");
+    toast(as_.value === "off" ? "Automatic backups turned off" : `Automatic backups: ${backupScheduleLabel()}`);
+  };
   const ins = $("[data-install2]"); if (ins) ins.onclick = doInstall;
   $$("[data-edit-profile]").forEach(b => b.onclick = openProfileEdit);
 };
@@ -5053,6 +5551,7 @@ function openProcedureSheet() {
           ${items.map(p => `<div class="row" style="justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line-2)">
             <span class="small" style="flex:1;min-width:0">${esc(p.p)}</span>
             <span class="muted tiny mono" style="flex:0 0 auto">target ${p.t || 0}</span>
+            <button class="btn xs ghost" data-renproc="${esc(p.p)}" aria-label="Rename" style="min-width:28px">${svg("edit")}</button>
             <button class="btn xs ghost" data-delproc="${esc(p.p)}" style="color:var(--muted);min-width:28px">✕</button>
           </div>`).join("")}
         </div>`;
@@ -5062,6 +5561,7 @@ function openProcedureSheet() {
       state.settings.procedures = list2.filter(p => p.p !== b.dataset.delproc);
       save(); paint();
     });
+    $$("[data-renproc]", ctx.s).forEach(b => b.onclick = () => openProcedureRename(b.dataset.renproc));
     $("[data-add]", ctx.s).onclick = openAddProcedure;
     $("[data-reset]", ctx.s).onclick = async () => { if (await confirmSheet("Restore the default catalogue?", { okLabel:"Reset" })) { state.settings.procedures = null; save(); paint(); renderView("settings"); } };
   };
@@ -5145,6 +5645,10 @@ function openDataSheet() {
       <button class="rowlink" data-do="backup"><span class="rico">${svg("share")}</span><span class="rt"><b>Back up now</b><span>JSON file — then choose where it goes</span></span><span class="rc">›</span></button>
       <button class="rowlink" data-do="enc"><span class="rico">${svg("lock")}</span><span class="rt"><b>Encrypted backup</b><span>Passphrase protected, safe to email</span></span><span class="rc">›</span></button>
       <button class="rowlink" data-do="attachments-export"><span class="rico">${svg("attach")}</span><span class="rt"><b>Export attachments</b><span>Certificates &amp; photos — not inside the JSON</span></span><span class="rc">›</span></button>
+      <button class="rowlink" data-do="autobackups"><span class="rico">${svg("shield")}</span><span class="rt"><b>Automatic backups</b><span>${esc(backupScheduleLabel())} · kept on this device</span></span><span class="rc">›</span></button>
+      <div class="field" style="margin:10px 0 2px"><label>How often</label>
+        <select data-autosched>${[["weekly","Every week"],["fortnightly","Every two weeks"],["monthly","Once a month"],["off","Off"]].map(([v,l]) => `<option value="${v}" ${(state.settings.backupSchedule || "monthly") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </div>
     </div>
 
     <div class="section-head"><h3>Restore</h3></div>
@@ -5327,6 +5831,7 @@ async function settingsAction(k) {
   if (k === "drill") startBackupDrill();
   if (k === "snapshots") openSnapshotsSheet();
   if (k === "attachments-export") exportAttachments();
+  if (k === "autobackups") openAutoBackupsSheet();
   if (k === "dupes") Router.go("dupes");
   if (k === "persist") { const r = await ensurePersistent(); save(); toast(r === "granted" ? "Storage protected" : "Not granted — keep file backups"); }
   if (k === "restore") pickFile(".json,.algbackup,.txt", importBackupFile);
@@ -6090,6 +6595,644 @@ document.addEventListener("click", ev => {
 });
 
 
+/* ---- 13-power.js ---- */
+/* ============ POWER FEATURES (v3.5.0) ============
+   1. Custom lists — the resident defines their own categories instead of us guessing
+   2. Undo — one-step-back for anything that was saved
+   3. Templates — save a case shape and start the next one in two taps
+   4. Rename that propagates to every linked entry
+
+   All four are local-only, offline and travel inside the existing backup payload
+   (backupPayload spreads state.settings), so nothing new needs exporting. */
+
+/* ---------------------------------------------------------------- 1. CUSTOM LISTS
+   settings.customLists: [{ id, name, icon, appliesTo:[entryType], items:[{id,name}] }]
+   A list is a category the resident invents — "Equipment", "Drugs", "Airway adjuncts",
+   "Regional kit". It appears on the forms for the entry types they chose, and its items
+   are counted in reports like anything else. This is the general answer to
+   "we cannot guess every combination" — they stop depending on our vocabulary. */
+const LIST_ICONS = ["checklist", "block", "bolt", "book", "camera", "certificate", "chart", "clock",
+  "droplet", "folder", "grid", "icu", "lma", "lungs", "needle", "plug", "preop", "present",
+  "probe", "shield", "sign", "spinal", "syringe", "target", "user", "warn"];
+const LIST_APPLIES = [
+  { id:"case", l:"Case" }, { id:"proc", l:"Procedure" }, { id:"icu", l:"ICU" },
+  { id:"pain", l:"Pain" }, { id:"preop", l:"Preop" }
+];
+
+function customLists() {
+  if (!Array.isArray(state.settings.customLists)) state.settings.customLists = [];
+  return state.settings.customLists;
+}
+function customListsFor(type) {
+  return customLists().filter(l => Array.isArray(l.appliesTo) && l.appliesTo.includes(type));
+}
+function customListById(id) { return customLists().find(l => l.id === id) || null; }
+function customItems(type) { return customListById(type) ? customListById(type).items || [] : []; }
+
+function addCustomList(data) {
+  const l = {
+    id: uid(), name: "", icon: "checklist", appliesTo: ["case"], items: [],
+    createdAt: nowISO(), ...data
+  };
+  customLists().push(l); save(); return l;
+}
+function deleteCustomList(id) {
+  state.settings.customLists = customLists().filter(l => l.id !== id);
+  save();
+}
+/* where a list item is referenced: any entry whose custom[listId] holds the name */
+function itemUsage(listId, name) {
+  let n = 0;
+  activeEntries().forEach(e => {
+    const arr = (e.custom || {})[listId];
+    if (Array.isArray(arr) && arr.includes(name)) n++;
+  });
+  return n;
+}
+
+/* ---------- one reusable picker for every custom list ---------- */
+function openCustomListPicker(list, selected, onDone) {
+  let sel = Array.isArray(selected) ? selected.slice() : [];
+  let q = "";
+  const ctx = Sheet.open({
+    title: list.name || "List",
+    full: true,
+    footer: `<button class="btn ghost wide" data-cl>Cancel</button><button class="btn primary wide" data-ok>${svg("check")} Done</button>`
+  });
+  const paint = () => {
+    const needle = q.trim().toLowerCase();
+    const items = (list.items || []).filter(i => !needle || i.name.toLowerCase().includes(needle));
+    const exact = needle && (list.items || []).some(i => i.name.toLowerCase() === needle);
+    ctx.body.innerHTML = `
+      <div class="searchbar">${svg("search")}<input placeholder="Search ${(list.items || []).length} items…" value="${esc(q)}" data-cq autocomplete="off"></div>
+      ${sel.length ? `<div class="chips" style="margin:10px 0 4px">${sel.map(n => `<button type="button" class="chip sel" data-unpick="${esc(n)}">${svg("close")} ${esc(n)}</button>`).join("")}</div>` : ""}
+      ${needle && !exact ? `<button class="btn block soft" style="margin:10px 0" data-newitem>${svg("plus")} Add “${esc(q.trim())}” to ${esc(list.name || "this list")}</button>` : ""}
+      ${items.length ? `<div class="card tight" style="padding:4px 6px">${items.map(i => {
+        const on = sel.includes(i.name);
+        return `<button type="button" class="row" data-pick="${esc(i.name)}" style="width:100%;text-align:left;background:none;border:0;padding:10px 8px;gap:10px;border-bottom:1px solid var(--line-2)">
+          <span style="flex:1;min-width:0;font-size:14px">${esc(i.name)}</span>
+          ${on ? `<span class="tag ok">${svg("check")} added</span>` : `<span class="muted tiny">${svg("plus")}</span>`}
+        </button>`;
+      }).join("")}</div>`
+      : `<div class="empty"><div class="big">${svg("search")}</div><p>${needle ? `Nothing matches “${esc(q)}”.` : "This list is empty — add your first item above."}</p></div>`}
+      <div style="height:10px"></div>`;
+
+    const inp = $("[data-cq]", ctx.s);
+    if (inp) inp.oninput = () => {
+      q = inp.value; const pos = inp.selectionStart; paint();
+      const again = $("[data-cq]", ctx.s);
+      if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+    };
+    $$("[data-pick]", ctx.s).forEach(b => b.onclick = () => {
+      const n = b.dataset.pick;
+      sel = sel.includes(n) ? sel.filter(x => x !== n) : sel.concat([n]);
+      paint();
+    });
+    $$("[data-unpick]", ctx.s).forEach(b => b.onclick = () => { sel = sel.filter(x => x !== b.dataset.unpick); paint(); });
+    const ni = $("[data-newitem]", ctx.s);
+    if (ni) ni.onclick = () => {
+      const name = q.trim(); if (!name) return;
+      list.items = list.items || [];
+      if (!list.items.some(i => i.name.toLowerCase() === name.toLowerCase())) {
+        list.items.push({ id: uid(), name });
+        save(); toast(`Added “${name}”`);
+      }
+      sel = sel.concat([name]);
+      q = ""; paint();
+    };
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-ok]", ctx.s).onclick = () => { ctx.close(); onDone(sel); };
+}
+
+/* ---------- manage lists / templates (Settings → More customisation) ---------- */
+function openCustomListsSheet() {
+  const ctx = Sheet.open({
+    title: "My lists", full: true,
+    footer: `<button class="btn primary block" data-new>${svg("plus")} New list</button>`
+  });
+  const paint = () => {
+    const lists = customLists();
+    ctx.body.innerHTML = lists.length ? `${lists.map(l => {
+      const used = (l.items || []).reduce((a, i) => a + itemUsage(l.id, i.name), 0);
+      return `<div class="card tight" style="margin-bottom:9px">
+        <div class="row" style="gap:10px;align-items:center">
+          <span class="ico" style="flex:0 0 auto">${svg(l.icon || "checklist")}</span>
+          <div style="flex:1;min-width:0">
+            <b class="small">${esc(l.name)}</b>
+            <div class="muted tiny">${(l.items || []).length} item${(l.items || []).length === 1 ? "" : "s"} · ${used} reference${used === 1 ? "" : "s"} · on ${(l.appliesTo || []).map(t => (TYPES[t] || {}).n || t).join(", ") || "no form"}</div>
+          </div>
+          <button class="btn xs ghost" data-edit="${l.id}" aria-label="Edit ${esc(l.name)}">${svg("edit")}</button>
+        </div>
+      </div>`;
+    }).join("")}`
+    : `<div class="empty"><div class="big">${svg("checklist")}</div><p><b>No custom lists yet.</b></p>
+        <p class="muted small">A list is any category you want on your entries — Equipment, Drugs, Airway adjuncts, Regional kit. You invent it; the app counts it.</p></div>`;
+    $$("[data-edit]", ctx.s).forEach(b => b.onclick = () => openCustomListEditor(b.dataset.edit, paint));
+    $("[data-new]", ctx.s).onclick = () => openCustomListEditor(null, paint);
+  };
+  paint();
+}
+
+function openCustomListEditor(listId, onSaved) {
+  const existing = listId ? customListById(listId) : null;
+  const d = existing
+    ? { name: existing.name, icon: existing.icon, appliesTo: (existing.appliesTo || []).slice() }
+    : { name: "", icon: "checklist", appliesTo: ["case"] };
+  const ctx = Sheet.open({
+    title: existing ? "Edit list" : "New list",
+    full: true,
+    footer: `<button class="btn ghost wide" data-cl>${existing ? "Close" : "Cancel"}</button><button class="btn primary wide" data-save>${svg("check")} ${existing ? "Save" : "Create"}</button>`
+  });
+  const paint = () => {
+    ctx.body.innerHTML = `
+      <div data-host></div>
+      ${existing ? `<div class="section-head"><h3>Items</h3><span class="muted tiny">${(existing.items || []).length}</span></div>
+        <div class="card tight" style="padding:4px 6px">
+          ${(existing.items || []).map(i => {
+            const n = itemUsage(existing.id, i.name);
+            return `<div class="row" style="justify-content:space-between;gap:8px;padding:9px 6px;border-bottom:1px solid var(--line-2)">
+              <span class="small" style="flex:1;min-width:0">${esc(i.name)}</span>
+              <span class="muted tiny" style="flex:0 0 auto">${n ? n + " used" : "unused"}</span>
+              <button class="btn xs ghost" data-ren="${esc(i.name)}" aria-label="Rename">${svg("edit")}</button>
+              <button class="btn xs ghost" data-delitem="${esc(i.name)}" aria-label="Delete" style="min-width:28px">${svg("close")}</button>
+            </div>`;
+          }).join("") || '<p class="muted small" style="padding:10px 6px">No items yet.</p>'}
+        </div>
+        <button class="btn block soft" style="margin-top:10px" data-additem>${svg("plus")} Add an item</button>
+        <button class="btn block ghost" style="margin-top:10px;color:var(--bad)" data-del>${svg("trash")} Delete this list</button>`
+      : ""}`;
+    $("[data-host]", ctx.s).innerHTML = FormUI.build([
+      { k:"name", l:"List name", t:"text", req:true, ph:"e.g. Equipment, Drugs, Airway adjuncts" },
+      { k:"icon", l:"Icon", t:"select", opts:LIST_ICONS.map(i => ({ v:i, l:i })) },
+      { k:"appliesTo", l:"Show this list on", t:"chips", multi:true, opts:LIST_APPLIES.map(x => ({ v:x.id, l:x.l })),
+        hint:"Which entry forms should carry this list" }
+    ], d);
+    FormUI.wire($("[data-host]", ctx.s), d, { rerender: paint });
+
+    if (!existing) return;
+    $("[data-additem]", ctx.s).onclick = async () => {
+      const name = await promptSheet({ title:"Add item", label:`New item in “${existing.name}”`, okLabel:"Add" });
+      if (!name || !name.trim()) return;
+      existing.items = existing.items || [];
+      if (!existing.items.some(i => i.name.toLowerCase() === name.trim().toLowerCase())) {
+        existing.items.push({ id: uid(), name: name.trim() }); save();
+      }
+      paint();
+    };
+    $$("[data-ren]", ctx.s).forEach(b => b.onclick = async () => {
+      const old = b.dataset.ren;
+      const nu = await promptSheet({ title:"Rename item", label:`“${old}” becomes…`, value: old, okLabel:"Rename" });
+      if (!nu || !nu.trim() || nu.trim() === old) return;
+      renameCustomListItem(existing, old, nu.trim());
+      paint();
+    });
+    $$("[data-delitem]", ctx.s).forEach(b => b.onclick = async () => {
+      const name = b.dataset.delitem;
+      const n = itemUsage(existing.id, name);
+      if (n && !(await confirmSheet(`“${name}” is used on ${n} entr${n === 1 ? "y" : "ies"}. Remove it from the list? The entries keep the text.`, { okLabel:"Remove" }))) return;
+      existing.items = (existing.items || []).filter(i => i.name !== name); save(); paint();
+    });
+    $("[data-del]", ctx.s).onclick = async () => {
+      const n = (existing.items || []).reduce((a, i) => a + itemUsage(existing.id, i.name), 0);
+      if (n && !(await confirmSheet(`This list is used on ${n} entr${n === 1 ? "y" : "ies"}. Deleting it leaves the text on those entries but the list disappears.`, { okLabel:"Delete", danger:true }))) return;
+      deleteCustomList(existing.id); ctx.close(); if (onSaved) onSaved(); toast("List deleted");
+    };
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = () => { ctx.close(); if (onSaved && existing) onSaved(); };
+  $("[data-save]", ctx.s).onclick = () => {
+    if (!d.name || !d.name.trim()) return toast("Give the list a name");
+    if (!d.appliesTo.length) return toast("Choose at least one form");
+    if (existing) {
+      Object.assign(existing, { name: d.name.trim(), icon: d.icon, appliesTo: d.appliesTo.slice() });
+      save(); ctx.close(); if (onSaved) onSaved(); toast("List updated");
+    } else {
+      addCustomList({ name: d.name.trim(), icon: d.icon, appliesTo: d.appliesTo.slice() });
+      ctx.close(); if (onSaved) onSaved(); toast("List created — it will appear on those forms");
+    }
+  };
+}
+
+/* ---------------------------------------------------------------- 4. RENAME THAT PROPAGATES
+   Stored entries hold text copies, so a rename has to walk them. Doing it here, once,
+   means every rename in the app behaves the same way and reports a count. */
+
+function entryNames() {
+  // every entry field that holds a free-text reference to a named thing
+  return ["p", "procedure"];
+}
+function renameCustomListItem(list, oldName, newName) {
+  let n = 0;
+  list.items = list.items || [];
+  const it = list.items.find(i => i.name === oldName);
+  if (it) it.name = newName;
+  state.entries.forEach(e => {
+    const arr = (e.custom || {})[list.id];
+    if (Array.isArray(arr)) {
+      const i = arr.indexOf(oldName);
+      if (i > -1) { arr[i] = newName; n++; }
+    }
+  });
+  auditLog("rename", `list item: ${oldName} → ${newName} (${n} entries)`);
+  save();
+  toast(n ? `Renamed on ${n} entr${n === 1 ? "y" : "ies"}` : "Renamed");
+}
+function renameProcedure(oldName, newName, groupId, target) {
+  const clean = String(newName || "").trim();
+  if (!clean) return toast("Name required");
+  let n = 0;
+  /* the catalogue itself */
+  const list = state.settings.procedures || REF.procedures.map(p => ({ ...p }));
+  if (!state.settings.procedures) state.settings.procedures = list;
+  const hit = list.find(p => p.p === oldName);
+  if (hit) {
+    hit.p = clean;
+    if (groupId) hit.g = groupId;
+    if (target !== undefined && target !== "") hit.t = num(target);
+  } else {
+    list.push({ p: clean, g: groupId || "periop", t: num(target) || 0 });
+  }
+  /* every stored entry that mentions it */
+  state.entries.forEach(e => {
+    if (e.type === "proc" && e.p === oldName) { e.p = clean; n++; }
+    if (Array.isArray(e.alsoProcedures) && e.alsoProcedures.includes(oldName)) {
+      e.alsoProcedures = e.alsoProcedures.map(x => x === oldName ? clean : x); n++;
+    }
+    if (Array.isArray(e.procsDone) && e.procsDone.includes(oldName)) {
+      e.procsDone = e.procsDone.map(x => x === oldName ? clean : x); n++;
+    }
+    if (e.type === "pain" && e.p === oldName) { e.p = clean; n++; }
+  });
+  /* curriculum targets pinned to the old name */
+  let t = 0;
+  (state.settings.targets || []).forEach(x => { if (x.w && x.w.p === oldName) { x.w.p = clean; t++; } });
+  auditLog("rename", `procedure: ${oldName} → ${clean} (${n} entries)`);
+  save();
+  toast(n || t
+    ? `Renamed — ${n} entr${n === 1 ? "y" : "ies"}${t ? ` and ${t} target${t === 1 ? "" : "s"}` : ""} updated`
+    : "Renamed");
+}
+function renameSupervisor(oldName, newName) {
+  const clean = String(newName || "").trim();
+  if (!clean) return;
+  let n = 0;
+  state.entries.forEach(e => {
+    ["supervisor", "assessor", "consultant"].forEach(k => { if (e[k] === oldName) { e[k] = clean; n++; } });
+  });
+  (state.settings.supervisors || []).forEach(s => { if (s.name === oldName) s.name = clean; });
+  auditLog("rename", `supervisor: ${oldName} → ${clean} (${n})`);
+  save();
+  toast(n ? `Renamed on ${n} field${n === 1 ? "" : "s"}` : "Renamed");
+}
+function renameHospital(id, newName) {
+  const h = hospitalById(id);
+  if (!h) return;
+  h.name = String(newName || "").trim();
+  save();
+  toast("Hospital renamed");
+}
+
+/* ---------------------------------------------------------------- 2. UNDO
+   One step back, for anything that reached storage. We keep the last N serialised states,
+   captured in save() *before* the write, so undo restores exactly what was on disk.
+   Deliberately capped: an undo buffer is not a backup, and must never crowd out the log. */
+const Undo = {
+  stack: [],
+  lastGood: null,
+  armed: false,
+  max: 8,
+  bytes: 0,
+  maxBytes: 4 * 1024 * 1024,
+  nextLabel: "",
+  arm() { this.armed = true; },
+  /* set the label for the *next* save, so the undo entry reads like what the resident did */
+  label(l) { this.nextLabel = l; },
+  record(payload, label) {
+    this.nextLabel = "";
+    if (!this.armed || !this.lastGood || payload === this.lastGood) return;
+    if (this.lastGood.length > 1_500_000) return;   // too big to keep comfortably
+    this.stack.push({ payload: this.lastGood, label: label || "change", at: nowISO() });
+    this.bytes += this.lastGood.length;
+    while (this.stack.length > this.max || (this.bytes > this.maxBytes && this.stack.length > 1)) {
+      const gone = this.stack.shift();
+      this.bytes -= gone.payload.length;
+    }
+  },
+  peek() { return this.stack.length ? this.stack[this.stack.length - 1] : null; },
+  can() { return this.stack.length > 0; },
+  undo() {
+    const top = this.stack.pop();
+    if (!top) return toast("Nothing to undo");
+    this.bytes -= top.payload.length;
+    try {
+      const parsed = JSON.parse(top.payload);
+      const restored = migrate(parsed);
+      state = restored;
+      this.lastGood = top.payload;
+      saveSilent();
+      refresh();
+      toast(`Undid ${top.label}`, [], 3000);
+    } catch (e) {
+      console.error("undo failed", e);
+      toast("Could not undo that change");
+    }
+  }
+};
+/* save() without arming the undo buffer or bouncing the stack — used by undo itself */
+function saveSilent() {
+  const victim = Undo.lastGood;
+  Undo.lastGood = null;
+  const keep = Undo.armed; Undo.armed = false;
+  const ok = save();
+  Undo.armed = keep; Undo.lastGood = victim;
+  if (ok) { Undo.lastGood = JSON.stringify(state); }
+  return ok;
+}
+
+/* ---------------------------------------------------------------- 3. TEMPLATES
+   settings.templates: [{ id, name, type, icon, data:{…form defaults…}, createdAt, used }]
+   A template is a saved shape of a form: everything reusable, nothing personal —
+   no date, no signature, no attachments, no free-text identifiers. */
+/* An allow-list, not a deny-list: anything new added to a form is excluded from templates by
+   default until it is deliberately listed here. What is never kept: the date and times, any
+   signature or signer, attachments, and the supervisor/assessor identity. */
+const TEMPLATE_KEEP = ["procedure", "techniques", "technique", "airway", "role", "specialty", "caseType",
+  "asa", "urgency", "mode", "setting", "context", "ventilator", "etype", "cpdType", "cpdCat",
+  "creditUnit", "accredited", "tType", "audienceLevel", "ntype", "value", "hospitalId",
+  "alsoProcedures", "procsDone", "custom", "tags", "route"];
+
+function templates() {
+  if (!Array.isArray(state.settings.templates)) state.settings.templates = [];
+  return state.settings.templates;
+}
+function templatesFor(type) { return templates().filter(t => t.type === type); }
+function draftFromTemplate(t) {
+  const d = JSON.parse(JSON.stringify(t.data || {}));
+  d.date = todayStr();
+  d.hospitalId = d.hospitalId || (currentHospital() || {}).id || "";
+  return d;
+}
+function saveAsTemplate(type, draft) {
+  const data = {};
+  TEMPLATE_KEEP.forEach(k => { if (draft[k] !== undefined && draft[k] !== "" && !(Array.isArray(draft[k]) && !draft[k].length)) data[k] = JSON.parse(JSON.stringify(draft[k])); });
+  const guess = [draft.procedure, draft.specialty, (REF.techniques || []).length && (draft.techniques || [])[0], draft.p, (TYPES[type] || {}).n]
+    .filter(Boolean).slice(0, 2).join(" · ");
+  const ctx = Sheet.open({
+    title: "Save as template",
+    body: `<div data-host></div>
+      <p class="muted small" style="margin-top:8px">Saved shape: ${Object.keys(data).length ? Object.keys(data).map(k => esc(k)).join(", ") : "nothing reusable yet"}. The date, times, signatures and attachments are never included.</p>`,
+    footer: `<button class="btn ghost wide" data-cl>Cancel</button><button class="btn primary wide" data-save>${svg("check")} Save template</button>`
+  });
+  const d = { name: guess || `My ${(TYPES[type] || {}).n || "entry"}`, icon: (TYPES[type] || {}).icon || "file" };
+  const paint = () => {
+    $("[data-host]", ctx.s).innerHTML = FormUI.build([
+      { k:"name", l:"Template name", t:"text", req:true, ph:"e.g. Lap chole, GA + block" },
+      { k:"icon", l:"Icon", t:"select", opts:LIST_ICONS.map(i => ({ v:i, l:i })) }
+    ], d);
+    FormUI.wire($("[data-host]", ctx.s), d, { rerender: paint });
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-save]", ctx.s).onclick = () => {
+    if (!d.name || !d.name.trim()) return toast("Name required");
+    templates().push({ id: uid(), name: d.name.trim(), icon: d.icon, type, data, createdAt: nowISO(), used: 0 });
+    auditLog("template-create", d.name);
+    save(); ctx.close();
+    toast(`Template “${d.name}” saved`, [], 3000);
+  };
+}
+function useTemplate(id) {
+  const t = templates().find(x => x.id === id);
+  if (!t) return;
+  t.used = (t.used || 0) + 1;
+  t.lastUsed = nowISO();
+  save();
+  openEntry(t.type, null, draftFromTemplate(t));
+}
+function deleteTemplate(id) {
+  state.settings.templates = templates().filter(t => t.id !== id);
+  save();
+}
+function renameTemplateItem(id, name) {
+  const t = templates().find(x => x.id === id);
+  if (t && name && name.trim()) { t.name = name.trim(); save(); }
+}
+
+function openTemplatesSheet() {
+  const ctx = Sheet.open({ title: "My templates", full: true, footer: `<button class="btn ghost block" data-cl>Done</button>` });
+  const paint = () => {
+    const list = templates();
+    ctx.body.innerHTML = list.length
+      ? `<p class="muted small" style="margin-bottom:12px">Tap to start an entry with these details already filled in. Date, times and signatures are never stored.</p>
+        ${list.sort((a, b) => (b.used || 0) - (a.used || 0)).map(t => `
+          <div class="card tight" style="margin-bottom:9px">
+            <div class="row" style="gap:10px;align-items:center">
+              <span class="ico" style="flex:0 0 auto">${svg(t.icon || (TYPES[t.type] || {}).icon || "file")}</span>
+              <div style="flex:1;min-width:0">
+                <b class="small">${esc(t.name)}</b>
+                <div class="muted tiny">${esc((TYPES[t.type] || {}).n || t.type)}${t.used ? ` · used ${t.used}×` : ""}</div>
+              </div>
+              <button class="btn xs soft" data-use="${t.id}">Use</button>
+              <button class="btn xs ghost" data-ren="${t.id}" aria-label="Rename">${svg("edit")}</button>
+              <button class="btn xs ghost" data-del="${t.id}" aria-label="Delete" style="min-width:28px">${svg("close")}</button>
+            </div>
+          </div>`).join("")}`
+      : `<div class="empty"><div class="big">${svg("copy")}</div><p><b>No templates yet.</b></p>
+          <p class="muted small">Open a case, fill in what you repeat every time (technique, airway, specialty, hospital, your lists), then tap <b>⋯ → Save as template</b>. Next time it is two taps.</p></div>`;
+    $$("[data-use]", ctx.s).forEach(b => b.onclick = () => { ctx.close(); useTemplate(b.dataset.use); });
+    $$("[data-del]", ctx.s).forEach(b => b.onclick = async () => {
+      if (await confirmSheet("Delete this template?", { okLabel:"Delete", danger:true })) {
+        deleteTemplate(b.dataset.del); paint();
+      }
+    });
+    $$("[data-ren]", ctx.s).forEach(b => b.onclick = async () => {
+      const t = templates().find(x => x.id === b.dataset.ren);
+      const n = await promptSheet({ title:"Rename template", label:"Name", value: t ? t.name : "", okLabel:"Save" });
+      if (n) { renameTemplateItem(b.dataset.ren, n); paint(); }
+    });
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+}
+
+/* ---------------------------------------------------------------- wiring
+   Called once at boot. Keeps keyboard undo and the toast helper together. */
+function initPower() {
+  Undo.arm();
+  if (Undo.lastGood === null) { try { Undo.lastGood = readRaw(APP.storedKey); } catch (e) {} }
+  document.addEventListener("keydown", ev => {
+    const mod = ev.metaKey || ev.ctrlKey;
+    if (!mod || String(ev.key).toLowerCase() !== "z" || ev.shiftKey) return;
+    const el = ev.target;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+    if (!Undo.can()) return;
+    ev.preventDefault();
+    Undo.undo();
+  });
+}
+function openUndoHistory() {
+  const ctx = Sheet.open({
+    title: "Recent changes",
+    body: Undo.can()
+      ? `<p class="muted small" style="margin-bottom:10px">The app keeps the last ${Undo.stack.length} change${Undo.stack.length === 1 ? "" : "s"} it saved. Undo restores the one before the most recent.</p>
+        <div class="stack">${Undo.stack.slice().reverse().map((s, i) => `<div class="card flat" style="padding:11px 12px">
+          <div class="row" style="justify-content:space-between"><b class="small">${esc(s.label)}</b>
+          <span class="muted tiny">${esc(String(s.at).slice(11, 16))}</span></div>
+          ${i === 0 ? `<div class="muted tiny" style="margin-top:3px">Undoing this restores the state before it</div>` : ""}
+        </div>`).join("")}</div>
+        <button class="btn primary block" style="margin-top:14px" data-undo>${svg("back")} Undo the last change</button>`
+      : `<div class="empty"><div class="big">${svg("clock")}</div><p>Nothing to undo yet.</p></div>`,
+    footer: `<button class="btn ghost block" data-cl>Close</button>`
+  });
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  const b = $("[data-undo]", ctx.s);
+  if (b) b.onclick = () => { ctx.close(); Undo.undo(); };
+}
+
+
+/* ---------------------------------------------------------------- 3b. AUTOMATIC SCHEDULED BACKUPS
+   Different from the dated snapshots already in core: snapshots live inside this browser and
+   die with it. These write a real file into IndexedDB, so "restore" works even if localStorage
+   was cleared, and there is a list to download from. Capped by count and size. */
+const AUTO = { prefix: "auto:", maxFiles: 6, maxBytes: 12 * 1024 * 1024 };
+
+function backupScheduleLabel() {
+  const v = state.settings.backupSchedule || "monthly";
+  return v === "weekly" ? "Every week" : v === "fortnightly" ? "Every two weeks" : v === "monthly" ? "Once a month" : "Off";
+}
+function backupDue() {
+  const v = state.settings.backupSchedule || "monthly";
+  if (v === "off") return false;
+  const last = state.settings.lastAutoBackupAt;
+  if (!last) return activeEntries().length > 0;
+  const days = (Date.now() - new Date(last).getTime()) / 86400000;
+  return days >= (v === "weekly" ? 6 : v === "fortnightly" ? 13 : 27);
+}
+async function listAutoBackups() {
+  if (typeof indexedDB === "undefined") return [];
+  try {
+    const all = await Files.all();
+    return all.filter(f => String(f.name || "").startsWith(AUTO.prefix))
+      .sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)));
+  } catch (e) { return []; }
+}
+async function writeAutoBackup(force = false) {
+  /* some webviews and private modes block IndexedDB entirely — fail quietly, never block a save */
+  if (typeof indexedDB === "undefined") return false;
+  if (!force && !backupDue()) return false;
+  if (!activeEntries().length) return false;
+  try {
+    const payload = backupPayload();
+    payload.auto = true;
+    const name = `${AUTO.prefix}${todayStr()}-${String(new Date().getHours()).padStart(2, "0")}${pad2(new Date().getMinutes())}`;
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    await Files.put(new File([blob], name, { type: "application/json" }), { auto: true });
+    /* prune oldest beyond the cap, and trim by total size */
+    const list = await listAutoBackups();
+    let total = list.reduce((a, f) => a + (f.size || 0), 0);
+    for (let i = 0; i < list.length; i++) {
+      const tooMany = list.length - i > AUTO.maxFiles;
+      if (tooMany || total > AUTO.maxBytes) { await Files.del(list[i].id); total -= (list[i].size || 0); }
+    }
+    state.settings.lastAutoBackupAt = nowISO();
+    saveSilent();
+    auditLog("auto-backup", `${Math.round(blob.size / 1024)} KB`);
+    return true;
+  } catch (e) { console.warn("auto backup skipped", e); return false; }
+}
+/* called from boot, once, after the app is usable */
+async function maybeAutoBackup() {
+  const made = await writeAutoBackup(false);
+  if (made) toast("Automatic backup saved on this device", [{ label:"View", fn: openAutoBackupsSheet }], 5000);
+}
+async function openAutoBackupsSheet() {
+  const ctx = Sheet.open({
+    title: "Automatic backups", full: true,
+    footer: `<button class="btn ghost wide" data-cl>Close</button><button class="btn primary wide" data-now>${svg("check")} Back up now</button>`
+  });
+  const paint = async () => {
+    const list = await listAutoBackups();
+    const total = list.reduce((a, f) => a + (f.size || 0), 0);
+    ctx.body.innerHTML = `
+      <div class="banner info" style="margin-bottom:12px"><span class="bi">${svg("shield")}</span>
+        <div><b>${backupScheduleLabel()}</b>${state.settings.lastAutoBackupAt ? `<br>Last: ${esc(fmtDate(String(state.settings.lastAutoBackupAt).slice(0, 10)))}` : ""}
+        <br><span class="muted small">Kept inside this app. Protects against a mistake or a cleared storage — <b>not</b> against losing the phone.</span></div></div>
+      <div class="list">${list.length ? list.map(f => `
+        <div class="item" style="cursor:default">
+          <span class="ico">${svg("download")}</span>
+          <span class="body"><span class="t">${esc(String(f.name).replace(AUTO.prefix, ""))}</span>
+            <span class="s">${fmtKB(f.size || 0)} · ${esc(String(f.addedAt || "").slice(0, 10))}</span></span>
+          <button class="btn xs soft" data-get="${f.id}">Restore</button>
+          <button class="btn xs ghost" data-save="${f.id}" aria-label="Download">${svg("download")}</button>
+          <button class="btn xs ghost" data-del="${f.id}" aria-label="Delete" style="min-width:26px">${svg("close")}</button>
+        </div>`).join("") : `<p class="muted small">No automatic backups yet. One is written on the next open after the interval has passed.</p>`}</div>
+      <p class="muted tiny" style="margin-top:12px">Keeping ${list.length}/${AUTO.maxFiles} · ${fmtKB(total)}. Oldest are removed first.</p>
+      <p class="muted small" style="margin-top:10px">For a copy that survives a lost phone, use <b>Settings → Back up now</b> and move the file off the device.</p>`;
+    $$("[data-get]", ctx.s).forEach(b => b.onclick = async () => {
+      const rec = await Files.get(b.dataset.get);
+      if (!rec || !rec.blob) return toast("That backup is missing");
+      const text = await rec.blob.text();
+      try { openRestoreSheet(JSON.parse(text), { fromFile: true }); }
+      catch (e) { toast("That backup file is damaged"); }
+    });
+    $$("[data-save]", ctx.s).forEach(b => b.onclick = async () => {
+      const rec = await Files.get(b.dataset.save);
+      if (rec && rec.blob) download(`logbook-backup-${String(rec.name).replace(AUTO.prefix, "")}.json`, rec.blob, "application/json");
+    });
+    $$("[data-del]", ctx.s).forEach(b => b.onclick = async () => {
+      if (await confirmSheet("Delete this automatic backup?", { okLabel:"Delete", danger:true })) { await Files.del(b.dataset.del); paint(); }
+    });
+    $("[data-now]", ctx.s).onclick = async () => {
+      const ok = await writeAutoBackup(true);
+      toast(ok ? "Backup written" : "Could not write a backup");
+      paint();
+    };
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+}
+
+
+/* ---------------------------------------------------------------- toast with undo
+   One call site so every destructive or structural action offers the same way back. */
+function toastUndo(message, label) {
+  const acts = [];
+  acts.push({ label: "Undo", fn: () => Undo.undo() });
+  return toast(message, acts, 6000);
+}
+
+/* ---------------------------------------------------------------- procedure rename UI
+   The catalogue list previously only allowed delete; rename now propagates everywhere. */
+function openProcedureRename(oldName) {
+  const list = procedureList();
+  const cur = list.find(p => p.p === oldName) || { p: oldName, g: "periop", t: 0 };
+  const d = { p: cur.p, g: cur.g || "periop", t: cur.t || 0 };
+  const ctx = Sheet.open({
+    title: "Rename procedure",
+    body: `<div data-host></div>
+      <p class="muted small" style="margin-top:8px">Renaming updates <b>every entry</b> that used it, plus any curriculum target pinned to it. Nothing else changes.</p>`,
+    footer: `<button class="btn ghost wide" data-cl>Cancel</button><button class="btn primary wide" data-save>${svg("check")} Rename</button>`
+  });
+  const paint = () => {
+    $("[data-host]", ctx.s).innerHTML = FormUI.build([
+      { k:"p", l:"Procedure name", t:"text", req:true },
+      { k:"g", l:"Group", t:"select", opts:REF.groups.map(g => ({ v:g.id, l:g.n })) },
+      { k:"t", l:"Target count", t:"number" }
+    ], d);
+    FormUI.wire($("[data-host]", ctx.s), d, { rerender: paint });
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-save]", ctx.s).onclick = () => {
+    if (!d.p || !d.p.trim()) return toast("Name required");
+    renameProcedure(oldName, d.p, d.g, d.t);
+    ctx.close(); refresh(); renderView("settings");
+  };
+}
+
+
 /* ---- 10-boot.js ---- */
 /* ============ BOOT, CHROME, GESTURES, SERVICE WORKER ============ */
 function buildChrome() {
@@ -6392,12 +7535,18 @@ function boot() {
     state = blankState();
   }
   applyTheme();
+  try { initPower(); } catch (e) { console.error("power features", e); }
   buildChrome();
   wireGlobal();
   registerSW();
   refresh();
   Router.go(state.settings.view && Views[state.settings.view] ? state.settings.view : "home");
   syncChrome();
+  /* Never show the first-run sheet to somebody who already has a logbook. `onboardingDone`
+     only appeared in v3.4.0, so an existing resident has data but not the flag — showing it
+     would let "Start logging" overwrite their profile and reload their curriculum targets. */
+  const hasHistory = activeEntries().length > 0 || String((state.profile || {}).name || "").trim() !== "";
+  if (hasHistory && !state.settings.onboardingDone) { state.settings.onboardingDone = true; save(); }
   if (!state.settings.onboardingDone) setTimeout(firstRun, 400);
   else if (activeEntries().length === 0 && Platform.risk !== "stable") {
     /* an empty copy on a fragile platform is usually a reinstall or a fresh phone, not a new user */
@@ -6428,6 +7577,8 @@ function boot() {
   }
   /* ask for a backup file only after the resident is looking at a working Home */
   setTimeout(() => { try { maybeMonthlyBackup(); } catch (e) { console.error("monthly backup check", e); } }, 2600);
+  /* write a real file backup on the resident's chosen schedule, without asking */
+  setTimeout(() => { try { maybeAutoBackup(); } catch (e) { console.error("auto backup", e); } }, 6200);
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   // daily-friendly touches
   setInterval(() => { if (!document.hidden) save(); }, 60000);
