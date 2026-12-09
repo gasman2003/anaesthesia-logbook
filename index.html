@@ -13,11 +13,11 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build 0ce19a3d1635fae0a743012948aadb3b5d0927fdba2d3ed32bcd31861b68a613">
-<meta name="build-id" content="0ce19a3d1635fae0a743012948aadb3b5d0927fdba2d3ed32bcd31861b68a613">
+<meta name="generator" content="Anaesthesia Logbook build a6db7ec3feade9b35ea1f7b76c8b1cf0cf1121704b024653bf2c1a590488d878">
+<meta name="build-id" content="a6db7ec3feade9b35ea1f7b76c8b1cf0cf1121704b024653bf2c1a590488d878">
 <meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
-<meta name="build-date" content="2026-12-09T07:45:12Z">
-<meta name="version" content="3.5.0">
+<meta name="build-date" content="2026-12-09T13:30:28Z">
+<meta name="version" content="3.6.0">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -686,6 +686,36 @@ svg.bigsvg{width:38px;height:38px}
 .item .ico svg{width:20px;height:20px}
 .qbtn svg{width:26px;height:26px}
 
+/* ---------- v3.6.0 charts ---------- */
+/* one chart per row on a phone — two columns at 390px squeezes the labels off the edge */
+.chartgrid{display:grid;grid-template-columns:1fr;gap:9px;margin-top:12px}
+@media(min-width:680px){.chartgrid{grid-template-columns:1fr 1fr}}
+.chartgrid .chart-card{margin:0}
+.chart-card h4{display:flex;align-items:center;gap:6px}
+.chart-card svg{width:15px;height:15px}
+.chart-card .bar i{transition:width .25s ease}
+@media print{
+  /* print only the charts sheet when it is the thing on screen */
+  body.printing-charts .view,
+  body.printing-charts .appbar,
+  body.printing-charts .tabbar,
+  body.printing-charts .sheet-hd,
+  body.printing-charts .sheet-ft,
+  body.printing-charts .toaster{display:none !important}
+  /* the base print block hides .sheet/.scrim wholesale — put them back for the charts sheet */
+  body.printing-charts .sheet,
+  body.printing-charts .scrim{display:block !important}
+  body.printing-charts .scrim{position:static !important;background:none !important;border:0 !important;box-shadow:none !important}
+  body.printing-charts .sheet{position:static !important;max-height:none !important;height:auto !important;box-shadow:none !important}
+  body.printing-charts .sheet-bd{padding:0 !important;overflow:visible !important;max-height:none !important}
+  body.printing-charts .printhead{display:block !important}
+  .chartsheet .chartgrid{display:grid !important;grid-template-columns:1fr 1fr !important;gap:9px !important;margin-top:0 !important}
+  .chartsheet .chart-card{break-inside:avoid;page-break-inside:avoid;box-shadow:none !important;border:1px solid #cfd8e0 !important;padding:9px !important}
+  .chartsheet .chart-card h4{font-size:10px !important}
+  .chartsheet .small{font-size:9px !important}
+  .chartsheet .mono{font-size:9px !important}
+}
+
 </style>
 </head>
 <body>
@@ -723,6 +753,7 @@ svg.bigsvg{width:38px;height:38px}
   <section class="view" id="view-notes"></section>
   <section class="view" id="view-dupes"></section>
   <section class="view" id="view-settings"></section>
+  <section class="view" id="view-charts"></section>
   <section class="view" id="view-help"></section>
 </main>
 
@@ -998,12 +1029,12 @@ const REF = {
 /* ---- 03-core.js ---- */
 /* ============ CORE: state, storage, crypto, helpers ============ */
 const APP = {
-  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.5.0", build:"2026-12", storedKey:"alg.state.v1",
+  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.6.0", build:"2026-12", storedKey:"alg.state.v1",
   prevKey:"alg.state.prev", snapshotPrefix:"alg.snap.", oldKeys:["anes_logbook_single_v1"],
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:596,
+  fileKB:618,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -3280,7 +3311,8 @@ const Views = {};
 const ROOT_TABS = ["home", "log", "progress", "cpd", "dashboard", "more"];
 const TAB_OF = { home:"home", log:"log", progress:"progress", cpd:"cpd", more:"more", dashboard:"dashboard",
                  reports:"dashboard", gaps:"progress", notes:"log", dupes:"log",
-                 settings:"more", clinical:"more", profile:"more", help:"more" };
+                 settings:"more", clinical:"more", profile:"more", help:"more",
+                 charts:"dashboard" };
 const Router = {
   current: "home",
   lastRoot: "home",
@@ -4734,6 +4766,15 @@ Views.reports = () => {
     <span class="muted">›</span>
   </button>
 
+  <button class="card tight dash-link" data-go="charts" style="text-align:left;width:100%;display:flex;gap:12px;align-items:center;margin-bottom:10px">
+    <span class="dash-link-i">${svg("chart")}</span>
+    <span style="flex:1;min-width:0">
+      <span style="display:block;font-weight:650;font-size:15px">Charts</span>
+      <span class="muted tiny" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${CHART_SPECS.filter(c => chartOn(c.id)).length} charts for the period above · print or PDF</span>
+    </span>
+    <span class="muted">›</span>
+  </button>
+
   <div class="section-head"><h3>Generate a report</h3><span class="muted tiny">PDF or Excel</span></div>
   <div class="grid g2">
     ${[
@@ -4776,9 +4817,7 @@ Views.reportsAfter = () => {
   $("#repTo").onchange = e => { RepState.to = e.target.value; renderView("reports"); };
   const rh = $("#repHosp"); if (rh) rh.onchange = () => { RepState.hospital = rh.value; renderView("reports"); };
   $$("[data-preset]").forEach(b => b.onclick = () => {
-    const t = todayStr();
-    const map = { month: [t.slice(0, 8) + "01", t], rotation:[shiftDate(t, -90), t], year:[`${yearOf(t)}-01-01`, t], all:["", ""] };
-    RepState.from = map[b.dataset.preset][0]; RepState.to = map[b.dataset.preset][1];
+    applyRepPreset(b.dataset.preset);
     renderView("reports");
   });
   $$("[data-report]").forEach(b => b.onclick = () => buildReport(b.dataset.report));
@@ -4923,6 +4962,8 @@ function reportRotation(list, from, to) {
   const cases = list.filter(e => e.type === "case");
   const procs = list.filter(e => e.type === "proc");
   const cpd = list.filter(e => e.type === "cpd");
+  const S = id => reportSectionOn(id);
+
   const bySpecialty = {};
   cases.forEach(e => { const k = e.specialty || e.caseType || "Other"; bySpecialty[k] = (bySpecialty[k] || 0) + 1; });
   /* Counted per ATOM, so a GA+block case appears in both rows. The heading says "involving"
@@ -4939,48 +4980,69 @@ function reportRotation(list, from, to) {
     /* don't print "Spinal + Spinal anaesthesia" — drop a procedure whose name only restates
        the technique atom already in the line. It is still counted in the Procedures table. */
     const shown = parts.filter(p => !atoms.some(a => String(p).toLowerCase().startsWith(String(a).toLowerCase())));
-    /* if that leaves nothing but the atoms, the line is just the atoms */
     const label = (atoms.length ? [...atoms, ...shown] : parts).join(" + ");
     bundles[label] = (bundles[label] || 0) + 1;
   });
   const procCounts = {};
   procs.forEach(e => procCounts[e.p] = (procCounts[e.p] || 0) + 1);
-  return `
-  <div class="card"><h3>Rotation summary</h3>
+
+  const tableRows = (obj, empty) => Object.entries(obj).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || `<tr><td>${empty}</td></tr>`;
+
+  const chartsCard = S("charts")
+    ? `<div class="card" style="margin-top:10px"><h3>Charts</h3>
+        <p class="muted small">Chosen in Settings → Report sections, for the same period as this report.</p>
+        <div class="grid g2" style="margin-top:10px">${CHART_SPECS.filter(c => chartOn(c.id)).map(c => chartCardHTML(c.id, list, { pct:true })).join("")}</div></div>`
+    : "";
+
+  const summaryCard = `<div class="card"><h3>Rotation summary</h3>
     <p class="small">Period <b>${esc(from || "—")} → ${esc(to || "—")}</b>. ${cases.length} cases, ${procs.length} procedures, ${Math.round(cpd.reduce((a, e) => a + num(e.hours), 0))} CPD credits, ${list.length} total entries.</p>
-    <div class="grid g2" style="margin-top:10px">
-      <div><h4>Cases by specialty</h4><table class="data"><tbody>${Object.entries(bySpecialty).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("")}</tbody></table></div>
-      <div><h4>Cases involving each technique</h4><table class="data"><tbody>${Object.entries(byTech).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("")}</tbody></table>
-        <p class="muted tiny" style="margin-top:6px">A case can involve more than one technique, so these rows add up to more than the case count.</p></div>
-    </div>
-  </div>
-  <div class="card" style="margin-top:10px"><h3>Sites &amp; hospitals</h3><table class="data"><tbody>
-    ${Object.entries(list.reduce((a, e) => { const k = hospitalName(hospitalById(e.hospitalId)) || "Not recorded"; a[k] = (a[k] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || "<tr><td>No entries</td></tr>"}
-  </tbody></table></div>
-  <div class="card" style="margin-top:10px"><h3>Combinations actually performed</h3>
+    ${S("summary") ? `<div class="grid g2" style="margin-top:10px">
+      <div><h4>Cases by specialty</h4><table class="data"><tbody>${tableRows(bySpecialty, "None")}</tbody></table></div>
+      ${S("techniques") ? `<div><h4>Cases involving each technique</h4><table class="data"><tbody>${tableRows(byTech, "None")}</tbody></table>
+        <p class="muted tiny" style="margin-top:6px">A case can involve more than one technique, so these rows add up to more than the case count.</p></div>` : ""}
+    </div>` : ""}
+  </div>`;
+
+  const sitesCard = S("sites") ? `<div class="card" style="margin-top:10px"><h3>Sites &amp; hospitals</h3><table class="data"><tbody>
+    ${tableRows(list.reduce((a, e) => { const k = hospitalName(hospitalById(e.hospitalId)) || "Not recorded"; a[k] = (a[k] || 0) + 1; return a; }, {}), "No entries")}
+  </tbody></table></div>` : "";
+
+  const bundlesCard = S("bundles") ? `<div class="card" style="margin-top:10px"><h3>Combinations actually performed</h3>
     <p class="muted small">Built automatically from the procedures recorded inside each case — you do not enter these anywhere.</p>
     <table class="data"><tbody>
     ${Object.entries(bundles).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || "<tr><td>No case has a procedure recorded inside it yet</td></tr>"}
-    </tbody></table></div>
-  <div class="card" style="margin-top:10px"><h3>Procedures</h3><table class="data"><tbody>
-    ${Object.entries(procCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${v}</b></td></tr>`).join("") || "<tr><td>No procedures</td></tr>"}
-  </tbody></table></div>
-  <div class="card" style="margin-top:10px"><h3>Competency / entrustment ratings</h3>
+    </tbody></table></div>` : "";
+
+  const procsCard = S("procedures") ? `<div class="card" style="margin-top:10px"><h3>Procedures</h3><table class="data"><tbody>
+    ${tableRows(procCounts, "No procedures")}
+  </tbody></table></div>` : "";
+
+  const compCard = S("competency") ? `<div class="card" style="margin-top:10px"><h3>Competency / entrustment ratings</h3>
     <table class="data"><thead><tr><th>Date</th><th>Activity assessed</th><th>Type</th><th>Assessor</th><th>Level 1–5</th><th>Outcome</th></tr></thead><tbody>
     ${list.filter(e => e.type === "elog").map(e => `<tr><td>${esc(e.date)}</td><td>${esc(e.title || "")}</td><td>${esc((REF.elogTypes.find(t => t.id === e.etype) || {}).n || "")}</td><td>${esc(e.assessor || "")}</td><td>${esc(e.rating || "")}</td><td>${esc(e.decision || "")}</td></tr>`).join("") || "<tr><td colspan=6>None recorded</td></tr>"}
-    </tbody></table></div>
-  <div class="card" style="margin-top:10px"><h3>Outstanding / development needs</h3>
-    <p class="small muted">Entries flagged as needs revision: ${list.filter(e => e.status === "Needs revision").length}.
-    Unsigned entries in this period: ${list.filter(e => !e.signature && e.status !== "Approved").length}.</p>
-    <p class="small">Development goals for next rotation: ______________________________________________</p><p class="small">______________________________________________</p>
-  </div>
-  <div class="card" style="margin-top:10px"><h3>Sign-off</h3>
-    <p class="small">I confirm the trainee has satisfactorily completed the clinical activity recorded in this period and that the logbook is an accurate record.</p>
-    <div class="grid g2" style="margin-top:14px">
-      <div><div class="sigblock"></div><div class="small">Supervisor: ${esc(state.settings.lastSupervisor || "")} · Registration: ______________</div></div>
-      <div><div class="sigblock"></div><div class="small">Date: ____________________</div></div>
-    </div>
-  </div>`;
+    </tbody></table></div>` : "";
+
+  const cpdCard = S("cpd") ? (() => {
+    const byCat = {};
+    cpd.forEach(e => {
+      const n = (REF.cpdCategories.find(c => c.id === String(e.cpdCat)) || {}).n || "Uncategorised";
+      byCat[n] = (byCat[n] || 0) + num(e.hours);
+    });
+    const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `<tr><td>${esc(k)}</td><td style="text-align:right"><b>${Math.round(v * 10) / 10}</b></td></tr>`).join("");
+    return cpd.length ? `<div class="card" style="margin-top:10px"><h3>CPD credits</h3><table class="data"><tbody>${rows}</tbody></table></div>` : "";
+  })() : "";
+
+  const teachCard = S("teaching") ? (() => {
+    const t = list.filter(e => e.type === "teaching");
+    if (!t.length) return "";
+    return `<div class="card" style="margin-top:10px"><h3>Teaching delivered</h3><table class="data"><thead><tr><th>Date</th><th>Title</th><th>Type</th><th>Audience</th></tr></thead><tbody>
+      ${t.map(e => `<tr><td>${esc(e.date)}</td><td>${esc(e.title || "")}</td><td>${esc(e.tType || "")}</td><td>${esc(e.audience || "")}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  })() : "";
+
+  return `${chartsCard}${summaryCard}${sitesCard}${bundlesCard}${procsCard}${compCard}${cpdCard}${teachCard}`;
 }
 function reportCPD(list) {
   const cpd = list.filter(e => e.type === "cpd");
@@ -5321,6 +5383,377 @@ function snoozeBackup(days = 3) {
 }
 
 
+/* ---- 14-charts.js ---- */
+/* ============ CHARTS (v3.6.0) ============
+   Every chart is built from data the resident already records. Nothing here asks for a new
+   patient field: no age, no sex, no BMI, no comorbidities. That is a deliberate boundary —
+   the app can still say plainly that it holds no patient-identifying clinical data.
+
+   Charts obey the Reports date range and hospital filter, so what you see is the same set of
+   cases the report is built from. */
+
+/* ---------- which charts exist ---------- */
+const CHART_SPECS = [
+  { id:"specialty",  l:"Specialties",            icon:"target",      on:true  },
+  { id:"caseType",   l:"Operations",            icon:"checklist", on:true },
+  { id:"technique",  l:"Techniques",             icon:"probe",       on:true  },
+  { id:"procedure",  l:"Procedures",             icon:"spinal",      on:true  },
+  { id:"asa",        l:"ASA levels",             icon:"lma",         on:true  },
+  { id:"urgency",    l:"Urgency",                icon:"bolt",        on:true  },
+  { id:"supervision",l:"Supervision level",      icon:"user",        on:true  },
+  { id:"timeOfDay",  l:"Time of day",            icon:"clock",       on:true  },
+  { id:"duration",   l:"Case duration",          icon:"cal",         on:true  },
+  { id:"hospital",   l:"Hospitals",              icon:"hospital",    on:true  },
+  { id:"entrytype",  l:"Entry mix",              icon:"grid",        on:true  },
+  { id:"activity",   l:"Cases per month",        icon:"chart",       on:true  },
+  { id:"outcomes",   l:"Complications & incidents", icon:"warn",     on:true  },
+  { id:"signoff",    l:"Signature status",       icon:"sign",        on:true  }
+];
+
+/* the resident's per-chart switches, plus report section switches */
+function chartSettings() {
+  if (!state.settings.charts) {
+    const o = {}; CHART_SPECS.forEach(c => o[c.id] = c.on);
+    state.settings.charts = o;
+  }
+  return state.settings.charts;
+}
+function chartOn(id) { return chartSettings()[id] !== false; }
+
+const REPORT_SECTIONS = [
+  { id:"charts",      l:"Charts",                     on:true },
+  { id:"summary",     l:"Summary & numbers",          on:true },
+  { id:"techniques",  l:"Cases involving each technique", on:true },
+  { id:"bundles",     l:"Combinations actually performed", on:true },
+  { id:"procedures",  l:"Procedures",                 on:true },
+  { id:"sites",       l:"Sites & hospitals",          on:true },
+  { id:"competency",  l:"Competency / entrustment",   on:true },
+  { id:"cpd",         l:"CPD credits",                on:true },
+  { id:"teaching",    l:"Teaching delivered",         on:true },
+  { id:"signoff",     l:"Sign-off block",             on:true }
+];
+function reportSettings() {
+  if (!state.settings.reportSections) {
+    const o = {}; REPORT_SECTIONS.forEach(s => o[s.id] = s.on);
+    state.settings.reportSections = o;
+  }
+  return state.settings.reportSections;
+}
+function reportSectionOn(id) { return reportSettings()[id] !== false; }
+
+/* ---------- colour ----------
+   One accent, varying lightness, so charts look like the rest of the app and stay legible in
+   print (which is where most of these end up). */
+function chartColor(i, n) {
+  const l = 30 + Math.round((i / Math.max(1, n - 1)) * 34);   // 30% → 64%
+  return `hsl(181 62% ${l}%)`;
+}
+
+/* ---------- counting helpers ---------- */
+function countBy(list, fn) {
+  const m = new Map();
+  list.forEach(e => {
+    const keys = fn(e);
+    const arr = Array.isArray(keys) ? keys : [keys];
+    const seen = new Set();
+    arr.forEach(k => {
+      if (k === undefined || k === null || k === "") return;
+      const key = String(k);
+      if (seen.has(key)) return;            // one case counts once per bucket
+      seen.add(key);
+      m.set(key, (m.get(key) || 0) + 1);
+    });
+  });
+  return [...m.entries()].map(([k, v]) => ({ k, v })).sort((a, b) => b.v - a.v);
+}
+function barHTML(rows, opts = {}) {
+  if (!rows.length) return `<p class="muted small">Nothing in this period.</p>`;
+  const max = Math.max(...rows.map(r => r.v));
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  const shown = opts.limit ? rows.slice(0, opts.limit) : rows;
+  return `<div class="stack" style="gap:9px">
+    ${shown.map((r, i) => `<div>
+      <div class="row" style="justify-content:space-between;gap:8px;align-items:baseline">
+        <span class="small" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.k)}</span>
+        <span class="mono small" style="flex:0 0 auto"><b>${r.v}</b>${opts.pct ? ` <span class="muted">${Math.round(r.v / total * 100)}%</span>` : ""}</span>
+      </div>
+      <div style="height:7px;background:var(--surface-2);border-radius:4px;margin-top:3px;overflow:hidden">
+        <i style="display:block;height:100%;width:${Math.max(2, Math.round(r.v / max * 100))}%;background:${chartColor(i, shown.length)};border-radius:4px"></i>
+      </div>
+    </div>`).join("")}
+    ${opts.limit && rows.length > opts.limit ? `<p class="muted tiny">…and ${rows.length - opts.limit} more</p>` : ""}
+  </div>`;
+}
+function columnHTML(rows, opts = {}) {
+  if (!rows.length) return `<p class="muted small">Nothing in this period.</p>`;
+  const max = Math.max(1, ...rows.map(r => r.v));
+  return `<div style="display:flex;gap:6px;align-items:flex-end;height:110px;padding-top:6px">
+    ${rows.map((r, i) => `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%">
+      <span class="mono" style="font-size:11px">${r.v || ""}</span>
+      <div title="${esc(r.k)}: ${r.v}" style="width:100%;background:${r.v ? chartColor(i, rows.length) : "var(--surface-2)"};border-radius:6px 6px 3px 3px;height:${Math.max(3, r.v / max * 76)}px"></div>
+      <span class="muted" style="font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(r.k)}</span>
+    </div>`).join("")}</div>`;
+}
+
+/* ---------- the individual charts ---------- */
+function chartRows(id, list) {
+  const cases = list.filter(e => e.type === "case");
+  switch (id) {
+    case "specialty":   return countBy(cases, e => e.specialty || "Not recorded");
+    case "caseType":    return countBy(cases, e => e.caseType || "Not recorded");
+    case "technique":   return countBy(cases, e => techniqueAtoms(e));
+    case "procedure":   return countBy(cases.concat(list.filter(e => e.type === "proc")), e => procedureNames(e));
+    case "asa":         return countBy(cases, e => e.asa ? "ASA " + e.asa : "Not recorded");
+    case "urgency":     return countBy(cases, e => e.urgency || "Not recorded");
+    case "supervision": return countBy(cases, e => e.role || "Not recorded");
+    case "timeOfDay": {
+      /* derived from the start time — the resident already records it, so nothing new to ask */
+      return countBy(cases, e => {
+        if (!e.start) return "Time not recorded";
+        /* accept 06:00, 6:00 and 6.00 — imported and hand-typed times are not always padded */
+        const m = String(e.start).trim().match(/^(\d{1,2})\s*[:.]/);
+        if (!m) return "Time not recorded";
+        const h = Number(m[1]);
+        if (isNaN(h) || h > 23) return "Time not recorded";
+        if (h >= 8 && h < 13) return "Morning (08–13)";
+        if (h >= 13 && h < 18) return "Afternoon (13–18)";
+        if (h >= 18 && h < 22) return "Evening (18–22)";
+        if (h >= 22 || h < 2) return "Night (22–02)";
+        return "Small hours (02–08)";
+      });
+    }
+    case "duration": {
+      const buckets = [
+        ["Under 30 min", 0, 30], ["30–60 min", 30, 60], ["1–2 h", 60, 120],
+        ["2–4 h", 120, 240], ["Over 4 h", 240, 1e9]
+      ];
+      const m = buckets.map(([l]) => ({ k: l, v: 0 }));
+      let missing = 0;
+      cases.forEach(e => {
+        if (!e.start || !e.end) { missing++; return; }
+        const mins = minutesBetween(e.start, e.end);
+        const b = buckets.findIndex(([, lo, hi]) => mins >= lo && mins < hi);
+        if (b > -1) m[b].v++;
+      });
+      if (missing) m.push({ k: "Times not recorded", v: missing });
+      return m.filter(x => x.v);
+    }
+    case "hospital":    return countBy(list, e => hospitalName(hospitalById(e.hospitalId)) || "Not recorded");
+    case "entrytype":   return countBy(list, e => (TYPES[e.type] || {}).n || e.type);
+    case "activity": {
+      /* last 12 months, zero-filled, so a gap in training is visible rather than implied */
+      const out = [];
+      const now = new Date();
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+        out.push({ k: d.toLocaleDateString(undefined, { month:"short" }), v: cases.filter(e => monthOf(e.date) === key).length });
+      }
+      return out;
+    }
+    case "outcomes": {
+      const comp = countBy(cases, e => (e.complication && e.complication !== "None") ? e.complication : "No complication");
+      const inc = cases.filter(e => e.incident).length;
+      if (inc) comp.push({ k: "Critical incident flagged", v: inc });
+      return comp;
+    }
+    case "signoff": {
+      const signed = list.filter(e => e.signature || e.status === "Approved").length;
+      const pending = list.length - signed;
+      return [{ k:"Signed", v:signed }, { k:"Awaiting signature", v:pending }].filter(x => x.v);
+    }
+    default: return [];
+  }
+}
+
+/* one chart, rendered the same way everywhere (screen, PDF, dashboard) */
+function chartCardHTML(id, list, opts = {}) {
+  const spec = CHART_SPECS.find(c => c.id === id);
+  if (!spec) return "";
+  const rows = chartRows(id, list);
+  const total = rows.reduce((a, r) => a + r.v, 0);
+  const body = (id === "activity") ? columnHTML(rows) : barHTML(rows, { limit: opts.limit || 10, pct: !!opts.pct });
+  return `<div class="card chart-card" data-chart="${id}">
+    <div class="row" style="justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px">
+      <h4 style="margin:0;font-size:13px"><span style="color:var(--accent);vertical-align:-2px;display:inline-block;width:15px">${svg(spec.icon)}</span> ${esc(spec.l)}</h4>
+      ${opts.hideCount ? "" : `<span class="muted tiny mono" style="flex:0 0 auto">${total}${id === "activity" ? " cases" : ""}</span>`}
+    </div>
+    ${body}
+  </div>`;
+}
+
+/* ---------- the Charts screen ---------- */
+const ChartState = { open:false };
+
+Views.charts = () => {
+  const all = activeEntries();
+  const from = RepState.from || "", to = RepState.to || "";
+  const list = all.filter(e => (!from || e.date >= from) && (!to || e.date <= to) && (!RepState.hospital || e.hospitalId === RepState.hospital));
+  const on = CHART_SPECS.filter(c => chartOn(c.id));
+  return `
+  <div class="card">
+    <h3>Charts</h3>
+    <div class="pair">
+      <div class="field" style="margin:0;min-width:0"><label>From</label><input type="date" class="dateinp" value="${esc(from)}" id="chFrom"></div>
+      <div class="field" style="margin:0;min-width:0"><label>To</label><input type="date" class="dateinp" value="${esc(to)}" id="chTo"></div>
+    </div>
+    <div class="chips" style="margin-top:10px">
+      <button class="chip sm" data-cpreset="month">This month</button>
+      <button class="chip sm" data-cpreset="rotation">Last 3 months</button>
+      <button class="chip sm" data-cpreset="year">This training year</button>
+      <button class="chip sm" data-cpreset="all">Everything</button>
+    </div>
+    <p class="muted small" style="margin-top:10px">
+      <b>${list.length}</b> entr${list.length === 1 ? "y" : "ies"} in range
+      ${activeHospitals().length > 1 ? ` · ${RepState.hospital ? esc(hospitalName(hospitalById(RepState.hospital))) : "all sites"}` : ""}
+      · ${on.length} chart${on.length === 1 ? "" : "s"} shown
+    </p>
+    <div class="row" style="gap:7px;margin-top:10px;flex-wrap:wrap">
+      <button class="btn sm" data-charts="settings">${svg("sliders")} Choose charts</button>
+      <button class="btn sm ghost" data-charts="print">${svg("file")} Print / PDF</button>
+    </div>
+  </div>
+  ${activeHospitals().length > 1 ? `<div class="field" style="margin:-4px 0 0"><label>Hospital</label>
+    <select id="chHosp"><option value="">All hospitals</option>
+    ${activeHospitals().map(h => `<option value="${h.id}" ${RepState.hospital === h.id ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>` : ""}
+  ${list.length ? (on.length
+    ? `<div class="chartgrid">${on.map(c => chartCardHTML(c.id, list, { pct:true })).join("")}</div>`
+    : `<div class="card"><div class="empty"><div class="big">${svg("sliders")}</div><p>All charts are switched off.</p>
+        <button class="btn primary" data-charts="settings">Choose charts</button></div></div>`)
+    : `<div class="card"><div class="empty"><div class="big">${svg("chart")}</div><p>No entries in this period.</p></div></div>`}
+  <div style="height:24px"></div>`;
+};
+Views.chartsAfter = () => {
+  const wire = () => {
+    const f = $("[id=chFrom]"); const t = $("[id=chTo]");
+    if (f) f.onchange = () => { RepState.from = f.value; renderView("charts"); };
+    if (t) t.onchange = () => { RepState.to = t.value; renderView("charts"); };
+    const h = $("[id=chHosp]");
+    if (h) h.onchange = () => { RepState.hospital = h.value; renderView("charts"); };
+    $$("[data-cpreset]").forEach(b => b.onclick = () => {
+      applyRepPreset(b.dataset.cpreset);
+      renderView("charts");
+    });
+    $$("[data-charts]").forEach(b => b.onclick = () => {
+      if (b.dataset.charts === "settings") openChartChooser();
+      else openChartsPrintSheet();
+    });
+  };
+  wire();
+};
+
+/* shared with Reports */
+function applyRepPreset(kind) {
+  const d = new Date();
+  const first = (dt) => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-01`;
+  if (kind === "month") { RepState.from = first(d); RepState.to = todayStr(); }
+  else if (kind === "rotation") {
+    const b = new Date(d.getFullYear(), d.getMonth() - 2, 1);
+    RepState.from = first(b); RepState.to = todayStr();
+  } else if (kind === "year") {
+    const st = (state.profile && state.profile.startDate) ? state.profile.startDate : "";
+    if (st) {
+      const d0 = new Date(st);
+      const m = d0.getMonth();
+      const nowY = d.getFullYear();
+      const startYear = (d.getMonth() >= m) ? nowY : nowY - 1;
+      RepState.from = `${startYear}-${pad2(m + 1)}-${pad2(d0.getDate())}`;
+    } else RepState.from = `${d.getFullYear()}-01-01`;
+    RepState.to = todayStr();
+  } else { RepState.from = ""; RepState.to = ""; }
+}
+
+/* ---------- chooser (the screen from your screenshot) ---------- */
+function openChartChooser() {
+  const ctx = Sheet.open({
+    title: "Choose charts", full: true,
+    footer: `<button class="btn ghost wide" data-all>All</button><button class="btn ghost wide" data-none>None</button><button class="btn primary wide" data-cl>Done</button>`
+  });
+  const paint = () => {
+    const cs = chartSettings();
+    ctx.body.innerHTML = `<p class="muted small" style="margin-bottom:12px">These appear on the Charts screen and, if enabled, in the printed report. Turn off the ones you never look at.</p>
+      <div class="card tight" style="padding:4px 15px">
+        ${CHART_SPECS.map(c => `<div class="toggleline">
+          <div><b class="small">${esc(c.l)}</b></div>
+          <button role="switch" aria-checked="${cs[c.id] !== false ? "true" : "false"}" aria-label="${esc(c.l)}" class="switch ${cs[c.id] !== false ? "on" : ""}" data-cchart="${c.id}"></button>
+        </div>`).join("")}
+      </div>`;
+    $$("[data-cchart]", ctx.s).forEach(b => b.onclick = () => {
+      const id = b.dataset.cchart;
+      cs[id] = cs[id] === false;
+      b.classList.toggle("on", cs[id] !== false);
+      b.setAttribute("aria-checked", cs[id] !== false ? "true" : "false");
+      save();
+    });
+    $("[data-all]", ctx.s).onclick = () => { CHART_SPECS.forEach(c => cs[c.id] = true); save(); paint(); };
+    $("[data-none]", ctx.s).onclick = () => { CHART_SPECS.forEach(c => cs[c.id] = false); save(); paint(); };
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = () => { ctx.close(); renderView(Router.current === "charts" ? "charts" : "reports"); };
+}
+
+/* ---------- report section chooser ---------- */
+function openReportSectionChooser() {
+  const ctx = Sheet.open({
+    title: "Report sections", full: true,
+    footer: `<button class="btn ghost wide" data-all>All</button><button class="btn primary wide" data-cl>Done</button>`
+  });
+  const paint = () => {
+    const rs = reportSettings();
+    ctx.body.innerHTML = `<p class="muted small" style="margin-bottom:12px">Which sections appear in the Rotation and Portfolio reports, printed or as PDF.</p>
+      <div class="card tight" style="padding:4px 15px">
+        ${REPORT_SECTIONS.map(c => `<div class="toggleline">
+          <div><b class="small">${esc(c.l)}</b></div>
+          <button role="switch" aria-checked="${rs[c.id] !== false ? "true" : "false"}" aria-label="${esc(c.l)}" class="switch ${rs[c.id] !== false ? "on" : ""}" data-rsec="${c.id}"></button>
+        </div>`).join("")}
+      </div>`;
+    $$("[data-rsec]", ctx.s).forEach(b => b.onclick = () => {
+      const id = b.dataset.rsec;
+      rs[id] = rs[id] === false;
+      b.classList.toggle("on", rs[id] !== false);
+      b.setAttribute("aria-checked", rs[id] !== false ? "true" : "false");
+      save();
+    });
+    $("[data-all]", ctx.s).onclick = () => { REPORT_SECTIONS.forEach(c => rs[c.id] = true); save(); paint(); };
+  };
+  paint();
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+}
+
+/* ---------- print / PDF ---------- */
+function openChartsPrintSheet() {
+  const all = activeEntries();
+  const from = RepState.from || "", to = RepState.to || "";
+  const list = all.filter(e => (!from || e.date >= from) && (!to || e.date <= to) && (!RepState.hospital || e.hospitalId === RepState.hospital));
+  const on = CHART_SPECS.filter(c => chartOn(c.id));
+  const period = `${from ? fmtDate(from) : "earliest"} → ${to ? fmtDate(to) : "today"}`;
+  const body = on.length
+    ? `<div class="chartsheet"><div class="chartgrid">${on.map(c => chartCardHTML(c.id, list, { pct:true })).join("")}</div></div>`
+    : `<p class="muted">No charts selected.</p>`;
+  const ctx = Sheet.open({
+    title: "Charts — print or save as PDF", full: true,
+    body: `<div class="printhead" style="display:none"><h2 style="margin:0 0 2px">${esc((state.profile || {}).name || "Anaesthesia logbook")}</h2>
+        <p class="muted small" style="margin:0 0 10px">Charts · ${esc(period)} · ${list.length} entries</p></div>${body}`,
+    footer: `<button class="btn ghost wide" data-cl>Close</button><button class="btn primary wide" data-print>${svg("file")} Print / PDF</button>`
+  });
+  $("[data-cl]", ctx.s).onclick = ctx.close;
+  $("[data-print]", ctx.s).onclick = () => {
+    /* print only the charts sheet, not the app behind it */
+    document.body.classList.add("printing-charts");
+    const head = document.querySelector(".chartsheet");
+    if (head) head.classList.add("printhead-on");
+    /* hold the print styling until the dialog has actually finished */
+    const done = () => {
+      document.body.classList.remove("printing-charts");
+      window.removeEventListener("afterprint", done);
+    };
+    window.addEventListener("afterprint", done);
+    setTimeout(done, 60000);
+    window.print();
+  };
+}
+
+
 /* ---- 09-settings.js ---- */
 /* ============ SETTINGS, DATA SAFETY, HELP, PIN LOCK ============ */
 Views.settings = () => {
@@ -5393,6 +5826,8 @@ Views.settings = () => {
     ${row("sliders", "Supervisors", (state.settings.supervisors || []).length + " saved names", "supervisors")}
     ${row("folder", "My lists", customLists().length ? `${customLists().length} list${customLists().length === 1 ? "" : "s"} · your own categories` : "Add your own categories", "lists")}
     ${row("copy", "My templates", templates().length ? `${templates().length} template${templates().length === 1 ? "" : "s"}` : "Save a case shape, reuse it", "templates")}
+    ${row("chart", "Charts shown", `${CHART_SPECS.filter(c => chartOn(c.id)).length} of ${CHART_SPECS.length} enabled`, "chartchoose")}
+    ${row("file", "Report sections", `${REPORT_SECTIONS.filter(x => reportSectionOn(x.id)).length} of ${REPORT_SECTIONS.length} included`, "rsections")}
   </div>
 
   <div class="section-head"><h3>Appearance</h3></div>
@@ -5462,6 +5897,8 @@ Views.settingsAfter = () => {
     if (k === "supervisors") openSupervisorsSheet();
     if (k === "lists") openCustomListsSheet();
     if (k === "templates") openTemplatesSheet();
+    if (k === "chartchoose") openChartChooser();
+    if (k === "rsections") openReportSectionChooser();
     if (k === "autobackups") openAutoBackupsSheet();
     if (k === "demo") demoSheet();
     if (k === "data") openDataSheet();
