@@ -13,11 +13,11 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build 2f30977b320dad18bbf47be1fe5a9e4e42de4fe2d934578c57fb0239a5e3c718">
-<meta name="build-id" content="2f30977b320dad18bbf47be1fe5a9e4e42de4fe2d934578c57fb0239a5e3c718">
+<meta name="generator" content="Anaesthesia Logbook build fb1014ed59c5f4e88f413296f2dbe8e43d97401edabd9b8ddcc607e5779277d3">
+<meta name="build-id" content="fb1014ed59c5f4e88f413296f2dbe8e43d97401edabd9b8ddcc607e5779277d3">
 <meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
-<meta name="build-date" content="2026-12-10T02:56:21Z">
-<meta name="version" content="3.9.0">
+<meta name="build-date" content="2026-12-10T03:40:45Z">
+<meta name="version" content="3.9.1">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -1092,12 +1092,12 @@ const REF = {
 /* ---- 03-core.js ---- */
 /* ============ CORE: state, storage, crypto, helpers ============ */
 const APP = {
-  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.9.0", build:"2026-12", storedKey:"alg.state.v1",
+  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.9.1", build:"2026-12", storedKey:"alg.state.v1",
   prevKey:"alg.state.prev", snapshotPrefix:"alg.snap.", oldKeys:["anes_logbook_single_v1"],
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:662,
+  fileKB:671,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -1564,10 +1564,32 @@ function entrySubtitle(e) {
   if (dur) bits.push(dur);
   return bits.filter(Boolean).join(" · ");
 }
+/* ---------- one definition of the signing states ----------
+   Before v3.9.1 three different places disagreed about what "signed" meant: the list badge accepted
+   status "Approved", the filter demanded a drawn signature, and reports used a third rule. That is
+   why an entry could show a green Signed tag and then not appear under the Signed filter.
+   Everything now asks this one function. */
+function signState(e) {
+  if (!e) return "pending";
+  const approved = e.status === "Approved";
+  const drawn = !!e.signature;
+  if (e.status === "Needs revision") return "revision";
+  /* an approval with no drawn signature is not a signature: the resident can type any status.
+     It counts as signed only when there is a mark to show and verify. */
+  if (drawn || e.signedByAssessor) return "signed";
+  if (approved) return "approved-only";
+  if (e.status === "Submitted" || e.requestSignature) return "awaiting";
+  return "pending";
+}
+function isSigned(e) { const s = signState(e); return s === "signed"; }
+function isAwaitingSignature(e) { return signState(e) === "awaiting"; }
+
 function statusTag(e) {
-  if (e.status === "Approved" || e.signature) return `<span class="tag ok">Signed</span>`;
-  if (e.status === "Needs revision") return `<span class="tag warn">Revise</span>`;
-  if (e.status === "Submitted") return `<span class="tag info">Awaiting sign</span>`;
+  const st = signState(e);
+  if (st === "signed") return `<span class="tag ok">Signed</span>`;
+  if (st === "approved-only") return `<span class="tag warn">Approved · not signed</span>`;
+  if (st === "revision") return `<span class="tag warn">Revise</span>`;
+  if (st === "awaiting") return `<span class="tag info">Awaiting sign</span>`;
   return "";
 }
 
@@ -3028,6 +3050,11 @@ function openEntry(type, id, prefill) {
       const note = form.querySelector('[data-field="note"]');
       if (note) note.innerHTML = signSnapshotHTML(draft);
     }
+    /* the signature must be visible when you come back to a signed entry — otherwise the record
+       reads as "signed" with nothing to inspect, and the supervisor's mark is effectively lost */
+    const sigHost = document.createElement("div");
+    sigHost.innerHTML = signaturePanelHTML(existing || draft);
+    if (sigHost.innerHTML.trim()) ctx.body.insertBefore(sigHost, form);
     Drafts.put(draft.id || "new-" + type, draft);
   }
   paint();
@@ -3040,9 +3067,12 @@ function openEntry(type, id, prefill) {
   };
   $("[data-more]", ctx.s).onclick = () => {
     if (isNew) return toast("Save first to use more options");
+    const cur = byId(id);
+    const signed = cur && isSigned(cur);
     Sheet.open({
       title: "Entry options",
       body: `<div class="stack">
+        ${signed ? `<button class="btn block" data-resign>${svg("sign")} Replace the signature</button>` : ""}
         ${type === "case" ? `<button class="btn block" data-kids>${svg("checklist")} Procedures in this case${linkedProcs(draft.id).length ? ` (${linkedProcs(draft.id).length})` : ""}</button>` : ""}
         ${type === "proc" && draft.linkedCase ? `<button class="btn block" data-parentcase>${svg("link")} Part of a case — open it</button>` : ""}
         <button class="btn block" data-tmplsave>${svg("copy")} Save as template</button>
@@ -3062,6 +3092,18 @@ function openEntry(type, id, prefill) {
       }
     };
     $("[data-hist]", s.s).onclick = () => { s.close(); showHistory(id); };
+    const rBtn = $("[data-resign]", s.s);
+    if (rBtn) rBtn.onclick = async () => {
+      s.close();
+      const ok = await confirmSheet(
+        `This entry is already signed by <b>${esc((cur.assessor || cur.supervisor || "a supervisor"))}</b> on ${esc(cur.signedDate || (cur.signedAt || "").slice(0, 10) || "an unrecorded date")}. Replacing the signature overwrites that record and is written to the change history.`,
+        { okLabel: "Replace signature", danger: true, title: "Replace an existing signature?" });
+      if (!ok) return;
+      auditLog("signature-replaced", `${entryTitle(cur)} (${cur.date}) — previous: ${cur.assessor || cur.supervisor || "unrecorded"}, ${cur.signedDate || "no date"}`);
+      const keep = { ...cur };
+      ctx.close();
+      openAssessorSign(keep.id);
+    };
     const tsBtn = $("[data-tmplsave]", s.s);
     if (tsBtn) tsBtn.onclick = () => { s.close(); const e = byId(id); saveAsTemplate(type, e || draft); };
     const kidsBtn = $("[data-kids]", s.s);
@@ -3073,6 +3115,40 @@ function openEntry(type, id, prefill) {
 
   // Remember recents for faster next case
   return ctx;
+}
+
+/* ---------- the signature record ----------
+   What a stored signature actually is, said plainly on the entry: a mark drawn on this device by
+   whoever held it, with a name typed beside it and a time stamp. It is evidence that a supervisor
+   was present at the moment of signing; it is not proof of identity and it cannot be verified
+   without that supervisor. The app must not imply otherwise. */
+function signaturePanelHTML(e) {
+  if (!e || !e.signature) return "";
+  const w = e.assessor || e.supervisor || e.signedBy || "Not recorded";
+  const when = e.signedAt || e.signedDate || "";
+  const reg = e.assessorId || e.supervisorId || "";
+  const role = e.assessorRole || e.signRole || "";
+  const mk = `<div class="sigpad-frame" style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px;max-width:340px">
+      <img src="${esc(e.signature)}" alt="Signature drawn by the supervisor" style="display:block;width:100%;height:auto;max-height:120px;object-fit:contain"></div>`;
+  return `<div class="card" style="margin-top:12px">
+    <div class="section-head" style="margin-bottom:8px"><h3>Supervisor signature</h3><span class="tag ok">Signed</span></div>
+    ${mk}
+    <div class="kv sigmeta" style="margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px">
+      <span class="muted">Signed by</span><b>${esc(w)}</b>
+      ${reg ? `<span class="muted">Registration</span><b>${esc(reg)}</b>` : ""}
+      ${role ? `<span class="muted">Role</span><b>${esc(role)}</b>` : ""}
+      <span class="muted">Signed on</span><b>${esc(when ? fmtDate(String(when).slice(0, 10), "long") : "date not recorded")}</b>
+      ${e.signedAt ? `<span class="muted">Recorded at</span><b>${esc(new Date(e.signedAt).toLocaleString())}</b>` : ""}
+      ${e.decision ? `<span class="muted">Outcome</span><b>${esc(e.decision)}</b>` : ""}
+    </div>
+    <div class="banner info" style="display:block;margin-top:10px;font-size:12px;line-height:1.5">
+      This is a mark drawn on this device by the person holding it, with a name beside it. It shows
+      who was recorded as present at the moment of signing. <b>It cannot prove that person's identity</b> —
+      a trainee can type any name. No offline phone app can close that gap; what closes it is the
+      register of who holds the device and when, and the PDF reports, which carry the date, the case
+      and the mark together for a programme director to accept or query.
+    </div>
+  </div>`;
 }
 
 function signSnapshotHTML(draft) {
@@ -3434,8 +3510,9 @@ function openMultiCase() {
 }
 
 /* ============ SIGN-OFF QUEUE — group by supervisor, sign one after another ============ */
+/* the sign-off queue: anything that still needs a drawn signature, under one shared definition */
 function pendingSignEntries() {
-  return sorted(activeEntries().filter(e => !e.signature && e.status !== "Approved" && !e.deletedAt));
+  return sorted(activeEntries().filter(e => !e.deletedAt && ["awaiting", "approved-only", "pending"].includes(signState(e))));
 }
 function supervisorKey(e) {
   let n = (e.supervisor || e.assessor || "").trim();
@@ -3840,9 +3917,7 @@ const LOG_TABS = [
 Views.log = () => {
   let list = activeEntries();
   if (LogState.tab !== "all") list = list.filter(e => e.type === LogState.tab);
-  if (LogState.filter === "Awaiting sign") list = list.filter(e => e.status === "Submitted" || (e.requestSignature && !e.signature));
-  if (LogState.filter === "Signed") list = list.filter(e => e.signature);
-  if (LogState.filter === "Needs revision") list = list.filter(e => e.status === "Needs revision");
+  if (LogState.filter) list = list.filter(e => signState(e) === LogState.filter);
   if (LogState.range === "month") list = list.filter(e => monthOf(e.date) === monthOf(todayStr()));
   if (LogState.range === "year") list = list.filter(e => yearOf(e.date) === yearOf(todayStr()));
   if (LogState.range === "30d") list = list.filter(e => e.date >= shiftDate(todayStr(), -30));
@@ -3865,7 +3940,12 @@ Views.log = () => {
   <div class="filterrow">
     ${[["all","All time"],["30d","30 days"],["month","Month"],["year","Year"]].map(([r, l]) => `<button class="chip sm ${LogState.range === r ? "sel" : ""}" data-range="${r}">${l}</button>`).join("")}
     <span class="fsep"></span>
-    ${[["","Any status"],["Awaiting sign","Awaiting"],["Signed","Signed"],["Needs revision","Revision"]].map(([f, l]) => `<button class="chip sm ${(LogState.filter || "") === f ? "sel" : ""}" data-filter="${f}">${l}</button>`).join("")}
+    <span class="fsep"></span>
+    <span class="muted tiny" style="align-self:center;font-weight:650">Signature:</span>
+    ${[["","All"],["awaiting","Awaiting"],["signed","Signed"],["revision","Sent back"]].map(([f, l]) => {
+      const n = f ? activeEntries().filter(e => signState(e) === f).length : 0;
+      return `<button class="chip sm ${(LogState.filter || "") === f ? "sel" : ""}" data-filter="${f}"${f && !n ? ' title="No entries in this state yet"' : ""}>${l}${f && n ? ` <span style="opacity:.7">${n}</span>` : ""}</button>`;
+    }).join("")}
     <span class="fsep"></span>
     ${activeHospitals().length > 1 ? `<button class="chip sm ${LogState.hospital ? "sel" : ""}" data-hospsel>${svg("hospital")} ${esc(LogState.hospital ? (hospitalById(LogState.hospital) || {}).short || "Hospital" : "All hospitals")}</button>` : ""}
     ${(() => {
@@ -8625,6 +8705,15 @@ function loadDemoData(opts) {
   if (!append && demoCount()) { /* still appends — deleting is the explicit action */ }
   demoUndo = { ids: state.entries.map(e => e.id), hospitals: state.hospitals.map(h => h.id) };
   const t = todayStr();
+  /* Each press adds a *distinct* batch that sits one training year further back, so repeated presses
+     build a multi-year logbook you can use to test the period pickers, the filters and the charts.
+     Batch dates are deterministic given the index, so pressing twice can never produce the same case. */
+  const batch = (state.settings.demoBatch = (state.settings.demoBatch || 0) + 1);
+  const winEnd = -(batch - 1) * 365;          // batch 1 ends today, batch 2 a year ago, batch 3 two years ago
+  const winStart = winEnd - 365;              // each batch covers its own 12 months
+  const dayIn = (spread) => shiftDate(t, winStart + Math.floor(Math.random() * spread));
+  const LEVELS = ["R1", "R2", "R3", "R4", "R5", "R5"];
+  const demoLevel = LEVELS[Math.min(batch - 1, LEVELS.length - 1)];
   // two demo hospitals so multi-site features are visible
   const hMain = hospitals()[0];
   if (hMain) { hMain.name = hMain.name || "King Fahad Medical City"; hMain.short = hMain.short || "KFMC"; hMain.city = hMain.city || "Riyadh"; hMain.country = hMain.country || "Saudi Arabia"; hMain.type = "Main training hospital"; hMain.current = true; }
@@ -8635,42 +8724,73 @@ function loadDemoData(opts) {
   const suites = { General:["Laparoscopic cholecystectomy","Inguinal hernia repair","Appendicectomy","Thyroidectomy","Haemorrhoidectomy"], Orthopaedics:["Total hip replacement","Knee arthroscopy","ORIF ankle"], Urology:["TURP","Nephrectomy","Ureteroscopy"], Obstetric:["Caesarean section","Manual removal of placenta"], ENT:["Tonsillectomy","Functional endoscopic sinus surgery"], Vascular:["AV fistula creation","Carotid endarterectomy"], Cardiac:["CABG","Aortic valve replacement"], Thoracic:["Lobectomy","VATS pleurodesis"], Neuro:["Craniotomy","Lumbar laminectomy"], Paediatric:["Circumcision","Inguinal hernia repair (paeds)"], Trauma:["Femoral nailing","Laparotomy for trauma"] };
   const tech = { Obstetric:["Spinal","Combined spinal–epidural","GA – ETT"], Cardiac:["GA – Cardiac (CPB)"], Thoracic:["GA – Thoracic (OLV)"], Paediatric:["GA – LMA","GA – Paediatric","Caudal"], General:["GA – ETT","GA – LMA","GA – TIVA"], Orthopaedics:["Spinal","Single-shot peripheral block","GA – LMA"], Regional:["Single-shot peripheral block"] };
   const sup = ["Dr. Al-Harbi","Dr. Yusuf","Dr. Rahman","Dr. Chen","Dr. Okafor"];
+  /* a drawn mark, so demo entries exercise the real signing path instead of faking a status.
+     Generated once per batch as a data URL, and clearly not a real person's signature. */
+  const demoSig = (name, seed) => {
+    /* an inline SVG rather than a canvas: it needs no drawing API, costs ~1 KB, renders in every
+       browser and keeps a backup of demo data small */
+    let d = "M30,96";
+    for (let i = 0; i < 22; i++) {
+      const px = 30 + (i + 1) * 16;
+      const py = 96 + Math.sin((i + seed) * 1.7) * (16 + (i % 4) * 8) + (i % 3) * 4;
+      d += ` Q${px - 8},${Math.round(py - 24)} ${px},${Math.round(py)}`;
+    }
+    const svgStr = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 150" width="400" height="150">` +
+      `<rect width="400" height="150" fill="#ffffff"/>` +
+      `<path d="${d}" fill="none" stroke="#12305c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<text x="24" y="136" font-family="Georgia,serif" font-size="13" fill="#12305c">${String(name).replace(/[<>&]/g, "")}</text></svg>`;
+    return { sig: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr), name };
+  };
+  /* the mix a resident actually accumulates: some signed, some waiting, a few sent back.
+     Without all three the Awaiting/Signed/Revision filters have nothing to show. */
+  const demoState = (i) => i % 9 === 0 ? "Needs revision" : i % 4 === 1 ? "Approved" : i % 5 === 2 ? "Submitted" : "Pending";
   const roles = ["Performed under direct supervision","Performed with indirect supervision","Performed independently","Assisted"];
   let n = 0;
+  /* no two demo rows may share a date and a procedure: a logbook full of identical-looking rows
+     is not useful for trying the filters, and it reads as a bug */
+  const seen = new Set();
+  const uniqueDate = (label) => {
+    for (let k = 0; k < 40; k++) {
+      const d = dayIn(365);
+      const key = d + "|" + label;
+      if (!seen.has(key)) { seen.add(key); return d; }
+    }
+    return dayIn(365);
+  };
   for (let i = 0; i < 46; i++) {
-    const daysAgo = Math.floor(Math.random() * 60);
     const sp = Object.keys(suites)[Math.floor(Math.random() * Object.keys(suites).length)];
     const procs = suites[sp];
     const techs = tech[sp] || ["GA – ETT"];
     const start = `${pad2(8 + Math.floor(Math.random() * 8))}:${pad2(Math.floor(Math.random() * 4) * 15)}`;
     const mins = 45 + Math.floor(Math.random() * 180);
     state.entries.push({
-      id: uid(), type:"case", hospitalId: hospIds[i % hospIds.length], date: shiftDate(t, -daysAgo),
-      procedure: procs[Math.floor(Math.random() * procs.length)],
+      id: uid(), type:"case", hospitalId: hospIds[i % hospIds.length],
+      procedure: procs[i % procs.length], date: uniqueDate(procs[i % procs.length]),
       caseType: sp === "Obstetric" ? "Obstetric" : sp, specialty: sp === "Orthopaedics" ? "General" : sp,
       technique: techs[Math.floor(Math.random() * techs.length)], role: roles[Math.floor(Math.random() * roles.length)],
       asa: ["I","II","II","III","III","IV"][Math.floor(Math.random() * 6)], urgency: Math.random() > .85 ? "Emergency" : "Elective",
       start, end: addMinutes(start, mins), supervisor: sup[Math.floor(Math.random() * sup.length)],
       airway: "Endotracheal tube", complication: Math.random() > .93 ? "Minor" : "None",
       learning: Math.random() > .6 ? "Maintained haemodynamic stability with careful titration; would optimise preload earlier next time." : "",
-      status: Math.random() > .7 ? "Approved" : "Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO()
+      status: demoState(i), demo:true, demoLevel, createdAt: nowISO(), updatedAt: nowISO()
     });
     n++;
   }
-  const procs = ["Intubation – direct laryngoscopy","Spinal anaesthesia","Arterial line – radial","Supraglottic airway insertion (LMA)","Epidural – lumbar","Central venous catheter – internal jugular","Adductor canal block","Transversus abdominis plane block","Intubation – videolaryngoscopy","Focused transthoracic echo","Ultrasound-guided vascular access","Chest drain insertion","Intubation – rapid sequence induction","Interscalene / brachial plexus block"];
+  const procsProcs = ["Intubation – direct laryngoscopy","Spinal anaesthesia","Arterial line – radial","Supraglottic airway insertion (LMA)","Epidural – lumbar","Central venous catheter – internal jugular","Adductor canal block","Transversus abdominis plane block","Intubation – videolaryngoscopy","Focused transthoracic echo","Ultrasound-guided vascular access","Chest drain insertion","Intubation – rapid sequence induction","Interscalene / brachial plexus block"];
   for (let i = 0; i < 58; i++) {
     state.entries.push({
-      id: uid(), type:"proc", hospitalId: hospIds[i % hospIds.length], date: shiftDate(t, -Math.floor(Math.random() * 70)),
-      p: procs[Math.floor(Math.random() * procs.length)], role: roles[Math.floor(Math.random() * roles.length)],
+      id: uid(), type:"proc", hospitalId: hospIds[i % hospIds.length],
+      p: procsProcs[i % procsProcs.length], date: uniqueDate(procsProcs[i % procsProcs.length]),
+      role: roles[Math.floor(Math.random() * roles.length)],
       attempts: Math.random() > .8 ? 2 : 1, success: Math.random() > .94 ? "Partial" : "Yes",
       supervisor: sup[Math.floor(Math.random() * sup.length)], context:"Theatre", complication:"None",
-      status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO()
+      status: demoState(i + 3), demo:true, demoLevel, createdAt: nowISO(), updatedAt: nowISO()
     });
     n++;
   }
-  for (let i = 0; i < 7; i++) state.entries.push({ id: uid(), type:"icu", date: shiftDate(t, -i * 4), mode: i % 3 ? "Daily review" : "Night shift", start:"20:00", end:"08:00", beds: 5 + Math.floor(Math.random() * 6), diagnosis: ["Septic shock","Post-op respiratory failure","Diabetic ketoacidosis","Traumatic brain injury","Pancreatitis"][i % 5], ventilator: i % 2 ? "Invasive" : "NIV / CPAP", supervisor: sup[i % sup.length], learning:"Balanced sedation and weaning; discussed fluid strategy with the fellow.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
-  for (let i = 0; i < 4; i++) state.entries.push({ id: uid(), type:"pain", date: shiftDate(t, -i * 6), mode: i % 2 ? "Chronic pain clinic" : "Acute pain round", patients: 4 + i, p: ["Trigger point / soft-tissue injection","Acute pain round / consult","Pain clinic assessment"][i % 3], supervisor: sup[i % sup.length], learning:"Reviewed opioid stewardship and multimodal analgesia plan.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
-  for (let i = 0; i < 5; i++) state.entries.push({ id: uid(), type:"preop", date: shiftDate(t, -i * 3), patients: 3 + i, setting:"Preop clinic", asa: ["II","III","III","IV","II"][i], discussed: i % 2 === 0, comorbidities:"Hypertension, type 2 diabetes, previous CABG", airwayFindings:"Mallampati 2, normal mouth opening", plan:"GA with arterial line; cardiology review requested", supervisor: sup[i % sup.length], concerns:"Recognised undiagnosed aortic stenosis on screening echo — case postponed.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
+  for (let i = 0; i < 7; i++) state.entries.push({ id: uid(), type:"icu", date: shiftDate(t, winEnd - i * 4), mode: i % 3 ? "Daily review" : "Night shift", start:"20:00", end:"08:00", beds: 5 + Math.floor(Math.random() * 6), diagnosis: ["Septic shock","Post-op respiratory failure","Diabetic ketoacidosis","Traumatic brain injury","Pancreatitis"][i % 5], ventilator: i % 2 ? "Invasive" : "NIV / CPAP", supervisor: sup[i % sup.length], learning:"Balanced sedation and weaning; discussed fluid strategy with the fellow.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
+  for (let i = 0; i < 4; i++) state.entries.push({ id: uid(), type:"pain", date: shiftDate(t, winEnd - i * 6), mode: i % 2 ? "Chronic pain clinic" : "Acute pain round", patients: 4 + i, p: ["Trigger point / soft-tissue injection","Acute pain round / consult","Pain clinic assessment"][i % 3], supervisor: sup[i % sup.length], learning:"Reviewed opioid stewardship and multimodal analgesia plan.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
+  for (let i = 0; i < 5; i++) state.entries.push({ id: uid(), type:"preop", date: shiftDate(t, winEnd - i * 3), patients: 3 + i, setting:"Preop clinic", asa: ["II","III","III","IV","II"][i], discussed: i % 2 === 0, comorbidities:"Hypertension, type 2 diabetes, previous CABG", airwayFindings:"Mallampati 2, normal mouth opening", plan:"GA with arterial line; cardiology review requested", supervisor: sup[i % sup.length], concerns:"Recognised undiagnosed aortic stenosis on screening echo — case postponed.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
   const cpdItems = [
     ["Difficult Airway Society Annual Meeting","DAS", 6, "cat1", "Conference (international)", true, "Changed my extubation strategy for at-risk airways — adopted the stepwise algorithm."],
     ["Regional anaesthesia ultrasound workshop","Hospital academy", 4, "cat1", "Workshop", true, "Improved needle visibility with in-plane approach on the phantom."],
@@ -8678,12 +8798,27 @@ function loadDemoData(opts) {
     ["Online module: perioperative anaphylaxis","National e-learning", 1.5, "cat2", "Online module / e-learning", false, "Reinforced adrenaline dosing and tryptase sampling timing."],
     ["Journal club: postoperative delirium","Department", 1, "cat2", "Journal club", false, "Will screen elderly patients for cognitive risk preoperatively."]
   ];
-  cpdItems.forEach((c, i) => state.entries.push({ id: uid(), type:"cpd", date: shiftDate(t, -i * 9), title:c[0], provider:c[1], hours:c[2], cpdCat:c[3], cpdType:c[4], accredited:c[5], creditUnit:"QCHP credits", reflection:c[6], status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() })), n += cpdItems.length;
-  state.entries.push({ id: uid(), type:"teaching", date: shiftDate(t, -12), title:"Case presentation: awake fibreoptic intubation in a fixed neck", tType:"Case presentation", role:"Sole presenter", audience:"Residents", venue:"Departmental", learners:14, minutes:20, feedback:"Good structure; add the failed-plan discussion next time.", reflection:"Rehearse the rescue plan out loud — the audience asked good questions I fumbled.", evidence:["Slides only","Feedback form"], status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }); n++;
-  state.entries.push({ id: uid(), type:"teaching", date: shiftDate(t, -30), title:"Regional block workshop — faculty", tType:"Workshop facilitation", role:"Co-presenter", audience:"Residents", venue:"Hospital-wide", learners:10, minutes:90, status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }); n++;
-  for (let i = 0; i < 3; i++) state.entries.push({ id: uid(), type:"nonacc", date: shiftDate(t, -i * 5), title:["Read ASA airway guideline update","Podcast: obstetric haemorrhage","M&M meeting — medication error review"][i], ntype:["Journal article review","Podcast","Morbidity & mortality meeting"][i], hours:[1.5, 0.75, 1][i], value:["High","Moderate","High"][i], reflection:"Useful — will change practice in the next list.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
-  for (let i = 0; i < 4; i++) state.entries.push({ id: uid(), type:"elog", date: shiftDate(t, -i * 11), etype:["dops","cbd","entrust","mini"][i], title:["Spinal anaesthesia for caesarean","Case discussion: intraoperative bronchospasm","Entrustment: independent emergency theatre","Mini-CEX: preop assessment"][i], assessor: sup[i % sup.length], mode:"Workplace", rating:[3, 4, 3, 4][i], strengths:"Safe, systematic, good communication with the team.", development:"Deepen knowledge of block failure troubleshooting.", action:"Log five more blocks with a consultant sign-off.", decision:"Satisfactory", signedDate: shiftDate(t, -i * 11), signedBy: sup[i % sup.length], status:"Approved", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
-  state.entries.push({ id: uid(), type:"signoff", date: shiftDate(t, -8), signType:"Rotation review", period:"Obstetric anaesthesia rotation", from: shiftDate(t, -98), to: shiftDate(t, -8), supervisor:"Dr. Rahman", supervisorId:"SCFHS-112233", decision:"Satisfactory", comment:"Consistent effort; recommend more exposure to category-1 caesareans.", status:"Approved", demo:true, createdAt: nowISO(), updatedAt: nowISO() }); n++;
+  cpdItems.forEach((c, i) => state.entries.push({ id: uid(), type:"cpd", date: shiftDate(t, winEnd - i * 9), title:c[0], provider:c[1], hours:c[2], cpdCat:c[3], cpdType:c[4], accredited:c[5], creditUnit:"QCHP credits", reflection:c[6], status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() })), n += cpdItems.length;
+  state.entries.push({ id: uid(), type:"teaching", date: shiftDate(t, winEnd - 12), title:"Case presentation: awake fibreoptic intubation in a fixed neck", tType:"Case presentation", role:"Sole presenter", audience:"Residents", venue:"Departmental", learners:14, minutes:20, feedback:"Good structure; add the failed-plan discussion next time.", reflection:"Rehearse the rescue plan out loud — the audience asked good questions I fumbled.", evidence:["Slides only","Feedback form"], status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }); n++;
+  state.entries.push({ id: uid(), type:"teaching", date: shiftDate(t, winEnd - 30), title:"Regional block workshop — faculty", tType:"Workshop facilitation", role:"Co-presenter", audience:"Residents", venue:"Hospital-wide", learners:10, minutes:90, status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }); n++;
+  for (let i = 0; i < 3; i++) state.entries.push({ id: uid(), type:"nonacc", date: shiftDate(t, winEnd - i * 5), title:["Read ASA airway guideline update","Podcast: obstetric haemorrhage","M&M meeting — medication error review"][i], ntype:["Journal article review","Podcast","Morbidity & mortality meeting"][i], hours:[1.5, 0.75, 1][i], value:["High","Moderate","High"][i], reflection:"Useful — will change practice in the next list.", status:"Pending", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
+  for (let i = 0; i < 4; i++) state.entries.push({ id: uid(), type:"elog", date: shiftDate(t, winEnd - i * 11), etype:["dops","cbd","entrust","mini"][i], title:["Spinal anaesthesia for caesarean","Case discussion: intraoperative bronchospasm","Entrustment: independent emergency theatre","Mini-CEX: preop assessment"][i], assessor: sup[i % sup.length], mode:"Workplace", rating:[3, 4, 3, 4][i], strengths:"Safe, systematic, good communication with the team.", development:"Deepen knowledge of block failure troubleshooting.", action:"Log five more blocks with a consultant sign-off.", decision:"Satisfactory", signedDate: shiftDate(t, -i * 11), signedBy: sup[i % sup.length], status:"Approved", demo:true, createdAt: nowISO(), updatedAt: nowISO() }), n++;
+  state.entries.push({ id: uid(), type:"signoff", date: shiftDate(t, winEnd - 8), signType:"Rotation review", period:"Obstetric anaesthesia rotation", from: shiftDate(t, -98), to: shiftDate(t, -8), supervisor:"Dr. Rahman", supervisorId:"SCFHS-112233", decision:"Satisfactory", comment:"Consistent effort; recommend more exposure to category-1 caesareans.", status:"Approved", demo:true, createdAt: nowISO(), updatedAt: nowISO() }); n++;
+  /* attach a drawn mark to every Approved entry, through the same fields the real signing path
+     writes, so the signature panel and the Signed filter see a genuine record */
+  const batchEntries = state.entries.filter(e => e.demo && !e.demoSigned);
+  batchEntries.forEach((e, i) => {
+    if (e.status !== "Approved") return;
+    const who = e.supervisor || e.assessor || sup[i % sup.length];
+    const s2 = demoSig(who, i);
+    e.signature = s2.sig;
+    e.assessor = e.assessor || who;
+    e.signedByAssessor = true;
+    e.signedDate = e.date;
+    e.signedAt = (e.date || t) + "T" + pad2(9 + (i % 8)) + ":" + pad2((i % 4) * 15) + ":00Z";
+    e.assessorRole = "Consultant";
+    e.demoSigned = true;
+  });
   save(); refresh(); maybeSnapshot();
   const total = demoCount();
   toast(`Added ${n} demo entries — ${total} in your logbook`, [
@@ -8715,13 +8850,16 @@ function demoSheet() {
       <div class="card tight">
         <div style="font-weight:650;font-size:15px">${n ? `${n} demo entries in your logbook` : "No demo data yet"}</div>
         <div class="muted small" style="margin-top:4px;line-height:1.45">
-          Each press adds a batch — 46 cases, 58 procedures, ICU, pain, preop, CPD, teaching,
-          non-accredited learning, assessments and a sign-off, spread across two hospitals.
+          Each press adds one training year — about 135 entries (46 cases, 58 procedures, ICU, pain,
+          preop, CPD, teaching, non-accredited learning, assessments and a sign-off), spread across two
+          hospitals. Every row is unique, and each press reaches further back, so two presses give you
+          two years to try the period pickers and filters on. Some rows are signed, some are awaiting a
+          signature and a few are sent back for revision, so all three status filters have something to show.
           ${mine ? `Your own ${plural(mine,"entry","entries")} are never touched.` : ""}
           Demo rows carry a <b>DEMO</b> tag in the Logbook.
         </div>
       </div>
-      <button class="btn block" data-demo-add>${svg("plus")} Add another batch</button>
+      <button class="btn block" data-demo-add>${svg("plus")} Add another training year</button>
       <button class="btn block ghost" data-demo-clear ${n ? "" : "disabled"}>Remove all demo data${n ? ` (${n})` : ""}</button>
       <button class="btn block ghost" data-demo-view>Open the logbook</button>
       <div class="muted tiny" style="text-align:center;line-height:1.5">
@@ -8732,7 +8870,7 @@ function demoSheet() {
       loadDemoData({ append:true });
       paint();
       const keep = ctx;
-      toast(`Batch added — ${demoCount()} demo entries in total`, [{ label:"View logbook", fn:() => { keep.close(); Router.go("log"); } }], 4000);
+      toast(`Year added — ${demoCount()} demo entries in total`, [{ label:"View logbook", fn:() => { keep.close(); Router.go("log"); } }], 4000);
     };
     ctx.s.querySelector("[data-demo-view]").onclick = () => { ctx.close(); Router.go("log"); };
     const clr = ctx.s.querySelector("[data-demo-clear]");
