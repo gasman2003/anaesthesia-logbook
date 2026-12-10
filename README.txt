@@ -1,4 +1,4 @@
-Anaesthesia Logbook 3.7.1 (build 18a88ba75a79c0ec)
+Anaesthesia Logbook 3.8.2 (build e0dfe3c3ab4baafd)
 Created by Dr W Khalaf, 2026. All rights reserved.
 
 Upload every file in this folder to the root of a static host.

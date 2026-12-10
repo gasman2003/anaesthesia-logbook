@@ -13,11 +13,11 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build 18a88ba75a79c0ecb27001607f33ec8dd0c5bab29cd6ed3c79efea117d55f0a0">
-<meta name="build-id" content="18a88ba75a79c0ecb27001607f33ec8dd0c5bab29cd6ed3c79efea117d55f0a0">
+<meta name="generator" content="Anaesthesia Logbook build e0dfe3c3ab4baafd6707d008e665234944936500561ff1b558db5cb03e15be3b">
+<meta name="build-id" content="e0dfe3c3ab4baafd6707d008e665234944936500561ff1b558db5cb03e15be3b">
 <meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
-<meta name="build-date" content="2026-12-09T14:12:13Z">
-<meta name="version" content="3.7.1">
+<meta name="build-date" content="2026-12-09T17:33:12Z">
+<meta name="version" content="3.8.2">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -1072,12 +1072,12 @@ const REF = {
 /* ---- 03-core.js ---- */
 /* ============ CORE: state, storage, crypto, helpers ============ */
 const APP = {
-  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.7.1", build:"2026-12", storedKey:"alg.state.v1",
+  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.8.2", build:"2026-12", storedKey:"alg.state.v1",
   prevKey:"alg.state.prev", snapshotPrefix:"alg.snap.", oldKeys:["anes_logbook_single_v1"],
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:640,
+  fileKB:650,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -1137,7 +1137,7 @@ function blankState() {
     profile: {
       name: "", preferred: "", traineeId: "", authority: "SCFHS (Saudi Arabia)", programme: "", country: "",
       hospital: "", hospitalId: "", hospitalOther: "",
-      level: "R1", startDate: todayStr(), expectedEnd: "", email: "", phone: "",
+      level: "R1", levelStart: "", startDate: todayStr(), expectedEnd: "", email: "", phone: "",
       doj: "", cpdCycleStart: `${new Date().getFullYear()}-01-01`,
       cpdCycleEnd: `${new Date().getFullYear() + 1}-12-31`, targetCPDYear: 40, targetCasesYear: 0, supervisorIdRequired: false,
       theme: "Anaesthesia"
@@ -1623,6 +1623,9 @@ function quickTemplates() { return state.settings.quickTemplates || REF.quickTem
 let toastTimer;
 function toast(msg, actions = [], ms = 2400) {
   const box = $("#toaster");
+  /* a toast is cosmetic — if the container is missing (a sheet rebuilt the DOM mid-action) it must
+     never throw, because toast() is called from background work like the automatic backup */
+  if (!box) return () => {};
   /* replace, don't stack: three toasts on top of the content is worse than one */
   box.querySelectorAll(".toast").forEach(t => t.remove());   // one at a time, always
   const el = document.createElement("div");
@@ -4513,6 +4516,75 @@ function rowFor(type, e) {
   return out;
 }
 
+/* ---------- report period: one definition, used by every period-based output ----------
+   Three rules, so a printed page can never be mistaken for a different period:
+     1. every period report is FILTERED by the range;
+     2. every period report STATES the range on its own face;
+     3. the filename carries the range, so twenty files in one folder stay distinguishable.
+   Backup, the attachments index and the sign-off queue are deliberately NOT period documents —
+   they always cover the complete record, and they say so. Narrowing a backup by date would be a
+   data-loss feature wearing a convenience hat. */
+
+/* "all" is a real, explicit choice — not an empty field that looks like a mistake */
+function repPeriod() {
+  const from = RepState.from || "", to = RepState.to || "";
+  const all = !from && !to;
+  return { from, to, all, hospital: RepState.hospital || "" };
+}
+
+/* entries inside the period (and hospital), on top of the trash filter */
+function inPeriod(list, p) {
+  p = p || repPeriod();
+  return list.filter(e =>
+    (!p.from || (e.date || "") >= p.from) &&
+    (!p.to || (e.date || "") <= p.to) &&
+    (!p.hospital || e.hospitalId === p.hospital));
+}
+
+/* human label for the page — never a blank */
+function periodLabel(p) {
+  p = p || repPeriod();
+  if (p.all) return "every entry on this device";
+  const a = p.from ? fmtDate(p.from) : "earliest entry";
+  const b = p.to ? fmtDate(p.to) : "today";
+  return `${a} → ${b}`;
+}
+
+/* machine-safe label for a filename — sorts correctly and never contains a slash */
+function periodSlug(p) {
+  p = p || repPeriod();
+  if (p.all) return "all-dates";
+  return `${p.from || "start"}_to_${p.to || "today"}`;
+}
+
+/* a short banner proving the period on the face of the document, plus the entry count */
+function periodLine(p, list) {
+  p = p || repPeriod();
+  const n = Array.isArray(list) ? list.length : null;
+  const hosp = p.hospital ? ` · ${hospitalName(hospitalById(p.hospital)) || "one site"}` : "";
+  if (!n) return `${periodLabel(p)}${hosp}`;
+  if (!n) return `${periodLabel(p)}${hosp} · no entries in this period`;
+  return `${periodLabel(p)}${hosp} · ${n} entr${n === 1 ? "y" : "ies"}`;
+}
+
+/* does the chosen period sit inside the resident's current training year, or straddle it?
+   The export still goes ahead — the programme's request is the programme's business — but the
+   resident should see the mismatch before their name goes on the file. */
+function periodLevelGap() {
+  const p = repPeriod();
+  const c = state.profile || {};
+  if (p.all) return "";
+  if (!c.levelStart || !c.expectedEnd) return "";
+  const ls = c.levelStart, ee = c.expectedEnd;
+  if (p.to <= ee && p.from >= ls) return "";                       // wholly inside
+  if (p.from >= ee) return `This period is after ${c.level || "your current level"} ends.`;
+  const overlap = (a1, a2, b1, b2) => Math.max(0, Math.min(a2, b2) - Math.max(a1, b1));
+  const total = Math.max(1, (new Date(p.to) - new Date(p.from)) / 86400000);
+  const inLevel = overlap(new Date(p.from), new Date(p.to), new Date(ls), new Date(ee)) / 86400000;
+  if (inLevel >= total) return "";
+  return `Only ${Math.round(inLevel / total * 100)}% of this period falls inside your ${c.level || "current"} year — the rest is before it started. The file will still be labelled ${c.level || "your current level"}.`;
+}
+
 /* ---------- CSV ---------- */
 function toCSV(rows) {
   if (!rows.length) return "";
@@ -4523,50 +4595,133 @@ function toCSV(rows) {
 function rowsFor(type, list) { return list.map(e => rowFor(type, e)); }
 
 function exportCSVFor(tab) {
+  const p = repPeriod();
+  const list = inPeriod(activeEntries(), p);
   const types = tab === "all" || !tab ? Object.keys(EXPORT_FIELDS) : [tab];
+  /* an empty period is not a successful export — saying so beats sending a file that looks like
+     the resident simply forgot to send anything */
+  if (!list.length) return toast(`No entries in ${periodLabel(p)}`);
   if (types.length === 1) {
-    const rows = rowsFor(types[0], sorted(activeEntries().filter(e => e.type === types[0])));
-    if (!rows.length) return toast("Nothing to export in that tab");
-    download(`logbook-${types[0]}-${todayStr()}.csv`, "\ufeff" + toCSV(rows), "text/csv;charset=utf-8");
-    return toast("CSV downloaded");
+    const rows = rowsFor(types[0], sorted(list.filter(e => e.type === types[0])));
+    if (!rows.length) return toast(`No ${(TYPES[types[0]] || {}).n || types[0]} entries in ${periodLabel(p)}`);
+    download(`logbook-${types[0]}_${periodSlug(p)}.csv`, "\ufeff" + toCSV(rows), "text/csv;charset=utf-8");
+    return toast(`CSV downloaded · ${periodLabel(p)}`);
   }
   // multi-sheet CSV: one file per type in a zip-less bundle (concatenated with separators)
-  const parts = types.filter(t => activeEntries().some(e => e.type === t)).map(t => {
-    const rows = rowsFor(t, sorted(activeEntries().filter(e => e.type === t)));
+  const parts = types.filter(t => list.some(e => e.type === t)).map(t => {
+    const rows = rowsFor(t, sorted(list.filter(e => e.type === t)));
     return `### ${TYPES[t]?.n || t}\n${toCSV(rows)}`;
   });
-  download(`logbook-all-${todayStr()}.csv`, "\ufeff" + parts.join("\n\n"), "text/csv;charset=utf-8");
-  toast("CSV downloaded");
+  download(`logbook-all_${periodSlug(p)}.csv`, "\ufeff" + parts.join("\n\n"), "text/csv;charset=utf-8");
+  toast(`CSV downloaded · ${periodLabel(p)}`);
+}
+
+/* ---------- collation export: one flat file a programme can merge and pivot ----------
+   Fixed column order, one row per entry. A fixed header is the whole point: `cat files/*.csv`
+   then becomes a valid single file, so twenty residents' exports merge without any cleaning.
+   This is the resident's deliberate action each time — it identifies them, which a personal
+   logbook does not. */
+const COLLATE_COLUMNS = [
+  "Resident", "TraineeID", "Level", "Programme", "ProgrammeStart",
+  "Date", "Month", "Type", "Specialty", "SurgicalSpecialty", "Procedure",
+  "Technique", "TechniquesAll", "ProceduresInCase", "ASA", "Urgency",
+  "Role", "DurationMin", "Hospital", "Signed"
+];
+
+function collateRow(e) {
+  const dur = e.start && e.end ? minutesBetween(e.start, e.end) : "";
+  return {
+    "Resident": state.profile.name || "",
+    "TraineeID": state.profile.traineeId || "",
+    /* the level AS AT THIS EXPORT — the file is one period, so this is the level for that period */
+    "Level": state.profile.level || "",
+    "Programme": state.profile.programme || "",
+    "ProgrammeStart": state.profile.startDate || "",
+    "Date": e.date || "",
+    "Month": monthOf(e.date),
+    "Type": (TYPES[e.type] || {}).n || e.type,
+    "Specialty": e.specialty || "",
+    "SurgicalSpecialty": e.caseType || "",
+    "Procedure": e.procedure || e.p || e.title || "",
+    "Technique": e.technique || "",
+    "TechniquesAll": techniqueAtoms(e).join("; "),
+    "ProceduresInCase": e.type === "case" ? procedureNames(e).join("; ") : "",
+    "ASA": e.asa ? asaEntryLabel(e) : "",
+    "Urgency": e.urgency || "",
+    "Role": e.role || "",
+    "DurationMin": dur,
+    "Hospital": hospitalName(hospitalById(e.hospitalId)) || "",
+    "Signed": (e.signature || e.status === "Approved") ? "Yes" : "No"
+  };
+}
+
+function exportCollation() {
+  const p = repPeriod();
+  const list = inPeriod(activeEntries(), p);
+  if (!list.length) return toast(`No entries in ${periodLabel(p)}`);
+  const rows = sorted(list).map(collateRow);
+  const body = rows.map(r => COLLATE_COLUMNS.map(c => {
+    const v = String(r[c] ?? "");
+    return `"${v.replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+  }).join(","));
+  /* a leading comment line is skipped by Excel/Power Query/R on merge; the fixed header follows */
+  const header = `# Anaesthesia Logbook collation · ${state.profile.name || "resident"} · ${periodLabel(p)} · ${rows.length} entries\r\n`;
+  /* header quoted like the body, so every row of the file has the same shape */
+  const csv = header + COLLATE_COLUMNS.map(c => `"${c}"`).join(",") + "\r\n" + body.join("\r\n");
+  download(`collation_${(state.profile.traineeId || state.profile.name || "resident").replace(/[^\w.\-]+/g, "_")}_${periodSlug(p)}.csv`,
+    "\ufeff" + csv, "text/csv;charset=utf-8");
+  toast(`Collation file downloaded · ${periodLabel(p)} · ${rows.length} entries`);
 }
 
 /* ---------- Excel (SpreadsheetML 2003: multi-worksheet, opens in Excel/Sheets/Numbers) ---------- */
 function xmlEsc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 function exportXLSX() {
+  const p = repPeriod();
+  const list = inPeriod(activeEntries(), p);
+  if (!list.length) return toast(`No entries in ${periodLabel(p)}`);
+  const of = (...types) => list.filter(e => types.includes(e.type));
+  const sheetName = sh => sh.slice(0, 30).replace(/[\[\]\\\/\?\*:]/g, "");
   const sheets = [];
-  // Summary sheet
-  const targets = currentTargets();
+
+  /* Summary sheet — the period is on the face of it, in the meta block and in the title */
   const summaryRows = [
-    ["Anaesthesia Logbook export"], ["Generated", new Date().toLocaleString()],
+    ["Anaesthesia Logbook export"],
+    ["Period", periodLabel(p)],
+    ["Entries in period", list.length],
+    ["Generated", new Date().toLocaleString()],
     ["Resident", state.profile.name], ["Trainee ID", state.profile.traineeId], ["Level", state.profile.level],
-    ["Programme", state.profile.programme], ["Hospital", state.profile.hospital], [""],
+    ["Programme", state.profile.programme], ["Programme start", state.profile.startDate || ""],
+    ["Expected completion", state.profile.expectedEnd || ""],
+    ["Hospital", state.profile.hospital], [""],
     ["Metric", "Value"]
   ];
-  [["Total entries", activeEntries().length], ["Cases", entriesOfType("case").length], ["Procedures", entriesOfType("proc").length],
-   ["ICU entries", entriesOfType("icu").length], ["Pain entries", entriesOfType("pain").length], ["Preop entries", entriesOfType("preop").length],
-   ["CPD credits", Math.round(entriesOfType("cpd").reduce((a, e) => a + num(e.hours), 0))],
-   ["Teaching delivered", entriesOfType("teaching").length], ["Non-accredited activities", entriesOfType("nonacc").length],
-   ["Assessments", entriesOfType("elog").length], ["Signed entries", activeEntries().filter(e => e.signature || e.status === "Approved").length]
+  [["Total entries", list.length], ["Cases", of("case").length], ["Procedures", of("proc").length],
+   ["ICU entries", of("icu").length], ["Pain entries", of("pain").length], ["Preop entries", of("preop").length],
+   ["CPD credits", Math.round(of("cpd").reduce((a, e) => a + num(e.hours), 0))],
+   ["Teaching delivered", of("teaching").length], ["Non-accredited activities", of("nonacc").length],
+   ["Assessments", of("elog").length], ["Signed entries", list.filter(e => e.signature || e.status === "Approved").length]
   ].forEach(r => summaryRows.push(r));
-  summaryRows.push([""], ["Curriculum target", "Achieved", "Target", "%"]);
-  targets.forEach(t => { const p = progressOf(t); summaryRows.push([t.k, p.value, p.target, p.pct + "%"]); });
-  sheets.push({ name:"Summary", rows: summaryRows });
+  /* curriculum targets are cumulative / per-training-year by design, so they are labelled as such
+     rather than silently filtered by a date range they do not obey */
+  summaryRows.push([""], ["Curriculum target (whole programme, not this period)", "Achieved", "Target", "%"]);
+  currentTargets().forEach(t => { const pr = progressOf(t); summaryRows.push([t.k, pr.value, pr.target, pr.pct + "%"]); });
+  sheets.push({ name: "Summary", rows: summaryRows });
+
+  /* identity on EVERY sheet — without it, twenty residents' files cannot be merged at all */
+  const identity = (e) => ({
+    "Resident": state.profile.name || "",
+    "Trainee ID": state.profile.traineeId || "",
+    "Level": state.profile.level || "",
+    "Period": periodLabel(p),
+    "Month": monthOf(e.date)
+  });
 
   Object.keys(EXPORT_FIELDS).forEach(type => {
-    const list = sorted(activeEntries().filter(e => e.type === type));
-    if (!list.length) return;
-    const rows = rowsFor(type, list);
-    const headers = Object.keys(rows[0]);
-    sheets.push({ name: (TYPES[type]?.n || type).slice(0, 30).replace(/[\[\]\\\/\?\*:]/g, ""), rows: [headers, ...rows.map(r => headers.map(h => r[h]))] });
+    const rows = sorted(list.filter(e => e.type === type));
+    if (!rows.length) return;
+    const built = rows.map(e => Object.assign(identity(e), rowFor(type, e)));
+    const headers = Object.keys(built[0]);
+    sheets.push({ name: sheetName(TYPES[type]?.n || type), rows: [headers, ...built.map(r => headers.map(h => r[h]))] });
   });
 
   const xml = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>
@@ -4579,8 +4734,8 @@ ${sh.rows.map((r, ri) => `<Row>${r.map(c => {
   }).join("")}</Row>`).join("")}
 </Table></Worksheet>`).join("")}
 </Workbook>`;
-  download(`anaesthesia-logbook-${todayStr()}.xls`, xml, "application/vnd.ms-excel");
-  toast("Excel workbook downloaded (multi-sheet)");
+  download(`anaesthesia-logbook_${periodSlug(p)}.xls`, xml, "application/vnd.ms-excel");
+  toast(`Excel workbook downloaded · ${periodLabel(p)}`);
 }
 
 /* ---------- JSON / encrypted backup ---------- */
@@ -4855,20 +5010,23 @@ Views.reports = () => {
       <button class="btn ghost" data-quick-pdf>${svg("download")} All reports → PDF</button>
       <button class="btn ghost" data-quick-xls>${svg("chart")} Everything → Excel</button>
     </div>
-    <div class="muted tiny" style="margin-top:8px">“All reports → PDF” opens a print sheet with the dashboard plus all four reports, one after another.</div>
+    <div class="muted tiny" style="margin-top:8px">Both cover <b>${esc(periodLabel(repPeriod()))}</b> — the same period as above. “All reports → PDF” opens a print sheet with the dashboard plus all four reports, one after another.</div>
   </div>
 
   <div class="section-head"><h3>Export data</h3></div>
   <div class="stack">
     ${[
-      ["xls", "chart", "Excel workbook (.xls)", "Multi-sheet: summary + every entry type"],
-      ["csv", "file", "CSV files", "One file per entry type, opens anywhere"],
-      ["json", "download", "JSON backup (plain)", "Complete restore point — keep a copy off-device"],
-      ["enc", "lock", "Encrypted backup", "Passphrase-protected .algbackup file"],
+      ["xls", "chart", "Excel workbook (.xls)", "Multi-sheet: summary + every entry type · this period"],
+      ["csv", "file", "CSV files", "One file per entry type, opens anywhere · this period"],
+      ["collate", "grid", "For programme collation", "One flat CSV, one row per entry — merge across residents, then pivot"],
+      ["json", "download", "JSON backup (plain)", "Complete record, every date — keep a copy off-device"],
+      ["enc", "lock", "Encrypted backup", "Complete record, every date — passphrase-protected .algbackup"],
       ["import", "upload", "Import CSV / restore backup", "Migrate from another logbook app"],
       ["qr", "plug", "Move to a new phone", "Step-by-step transfer without typing"]
     ].map(([k, i, t, d]) => `<button class="item" data-ex="${k}"><span class="ico">${svg(i)}</span>
         <span class="body"><span class="t">${esc(t)}</span><span class="s">${esc(d)}</span></span></button>`).join("")}
+    <p class="muted tiny" style="margin-top:8px">Excel, CSV and the collation file follow the period above — <b>${esc(periodLabel(repPeriod()))}</b>. <b>Backups always contain the complete record</b> — narrowing a backup by date would be a data-loss feature wearing a convenience hat.</p>
+    ${periodLevelGap() ? `<div class="banner warn" style="margin-top:8px;display:block"><b>Check the period:</b> ${esc(periodLevelGap())}</div>` : ""}
   </div>
   <div style="height:20px"></div>`;
 };
@@ -4888,6 +5046,7 @@ Views.reportsAfter = () => {
     const k = b.dataset.ex;
     if (k === "xls") exportXLSX();
     if (k === "csv") exportCSVFor("all");
+    if (k === "collate") exportCollation();
     if (k === "json") exportJSON();
     if (k === "enc") exportEncrypted();
     if (k === "import") pickFile(".csv,.json,.txt,.algbackup", f => f.name.endsWith(".csv") ? importCSVFlow(f) : importBackupFile(f));
@@ -5113,8 +5272,14 @@ function reportCPD(list) {
   const cat1 = cpd.filter(e => String(e.cpdCat || "").startsWith("cat1")).reduce((a, e) => a + num(e.hours), 0);
   const cat23 = total - cat1;
   const acc = cpd.filter(e => e.accredited).reduce((a, e) => a + num(e.hours), 0);
+  const p = repPeriod();
+  /* a credit total means nothing without knowing which slice of the cycle it covers */
+  const cycFrom = (state.profile || {}).cpdCycleStart || "";
+  const cycTo = (state.profile || {}).cpdCycleEnd || "";
+  const coversCycle = !p.all && cycFrom && cycTo && p.from >= cycFrom && p.to <= cycTo;
   return `
   <div class="card"><h3>CPD totals</h3>
+    <p class="small muted" style="margin:0 0 8px"><b>Period:</b> ${esc(periodLabel(p))} · ${esc(String(list.length))} entries${cycFrom && cycTo ? ` · CPD cycle ${esc(cycFrom)} → ${esc(cycTo)}${coversCycle ? "" : " (this period is not the whole cycle)"}` : ""}</p>
     <div class="grid g4">
       <div><div style="font-size:20px;font-weight:700">${Math.round(total * 10) / 10}</div><div class="small muted">Total credits</div></div>
       <div><div style="font-size:20px;font-weight:700">${Math.round(cat1 * 10) / 10}</div><div class="small muted">Category 1</div></div>
@@ -5137,11 +5302,16 @@ function reportCPD(list) {
   </div>`;
 }
 function reportLogTables(list) {
-  return ["case","proc","icu","pain","preop","cpd","teaching","nonacc","elog","signoff"].map(t => {
+  const p = repPeriod();
+  /* undated log tables were the worst offender: a filtered export that looked identical to a
+     whole-career one, so the reader could not tell what they were holding */
+  const head = `<div class="card"><h3>Full log</h3>
+    <p class="small muted" style="margin:0"><b>Period:</b> ${esc(periodLabel(p))} · ${esc(String(list.length))} entries</p></div>`;
+  return head + (["case","proc","icu","pain","preop","cpd","teaching","nonacc","elog","signoff"].map(t => {
     const rows = list.filter(e => e.type === t);
     if (!rows.length) return "";
     return `<div class="card pagebreak" style="margin-top:10px"><h3>${esc(TYPES[t].n)} — ${rows.length}</h3>${reportTable(t, rows)}</div>`;
-  }).join("") || '<div class="card"><p class="muted">No entries in this period.</p></div>';
+  }).join("") || '<div class="card"><p class="muted">No entries in this period.</p></div>');
 }
 
 /* ============ DASHBOARD — one screen, one printed page ============ */
@@ -6342,7 +6512,11 @@ function openProgrammeSheet() {
         { k:"startDate", l:"Programme start", t:"date" },
         { k:"expectedEnd", l:"Expected completion", t:"date" }
       ]},
-      { k:"level", l:"Current level", t:"select", opts:["R1","R2","R3","R4","R5","R6","ST1","ST2","ST3","ST4","ST5","ST6","ST7","Fellow"] },
+      { t:"row", fields:[
+        { k:"level", l:"Current level", t:"select", opts:["R1","R2","R3","R4","R5","R6","ST1","ST2","ST3","ST4","ST5","ST6","ST7","Fellow"] },
+        { k:"levelStart", l:"Current level started", t:"date",
+          hint:"Used to show which level a period falls in" }
+      ]},
       { t:"row", fields:[
         { k:"cpdCycleStart", l:"CPD cycle start", t:"date" },
         { k:"cpdCycleEnd", l:"CPD cycle end", t:"date" }
