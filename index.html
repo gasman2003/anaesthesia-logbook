@@ -13,11 +13,11 @@
 <meta name="format-detection" content="telephone=no">
 <meta name="author" content="Dr W Khalaf">
 <meta name="copyright" content="Created by Dr W Khalaf, 2026. All rights reserved.">
-<meta name="generator" content="Anaesthesia Logbook build e0dfe3c3ab4baafd6707d008e665234944936500561ff1b558db5cb03e15be3b">
-<meta name="build-id" content="e0dfe3c3ab4baafd6707d008e665234944936500561ff1b558db5cb03e15be3b">
+<meta name="generator" content="Anaesthesia Logbook build 2f30977b320dad18bbf47be1fe5a9e4e42de4fe2d934578c57fb0239a5e3c718">
+<meta name="build-id" content="2f30977b320dad18bbf47be1fe5a9e4e42de4fe2d934578c57fb0239a5e3c718">
 <meta name="app-origin" content="https://gasman2003.github.io/anaesthesia-logbook">
-<meta name="build-date" content="2026-12-09T17:33:12Z">
-<meta name="version" content="3.8.2">
+<meta name="build-date" content="2026-12-10T02:56:21Z">
+<meta name="version" content="3.9.0">
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
@@ -476,6 +476,18 @@ html[data-theme="dark"] .tag.demo{color:#b9a2ff;border-color:rgba(139,92,246,.4)
   transition:transform .3s cubic-bezier(.25,.9,.3,1);
 }
 .sheet.on{transform:none}
+/* the visible area, keyboard included. --vvh is set from the visual viewport at runtime.
+   At rest nothing changes: the overrides below only apply while html.kb-open is set, so every
+   browser without a visualViewport API keeps exactly the layout it had before v3.9.0. */
+.sheet{max-height:94dvh}
+.sheet.full{top:0;max-height:100dvh;height:100dvh}
+html.kb-open .sheet{max-height:var(--vvh,94dvh)}
+html.kb-open .sheet.full{height:var(--vvh,100dvh);max-height:var(--vvh,100dvh)}
+/* while the keyboard is up, the footer must stay above it, not behind it */
+html.kb-open .sheet.full{height:auto;max-height:var(--vvh,100dvh);bottom:var(--kb,0px);top:0}
+html.kb-open .sheet-ft{padding-bottom:11px}
+/* and the header X must never scroll away while a keyboard is open */
+html.kb-open .sheet-hd{position:sticky;top:0;z-index:2;background:var(--surface)}
 .sheet.full{top:0;border-radius:0;max-height:100dvh;height:100dvh}
 .sheet-hd{display:flex;align-items:center;gap:10px;padding:13px 12px 11px;border-bottom:1px solid var(--line);flex:0 0 auto;position:relative}
 .sheet-hd .grab{position:absolute;left:50%;transform:translateX(-50%);top:6px;width:38px;height:4px;border-radius:99px;background:var(--line-strong)}
@@ -755,6 +767,14 @@ svg.bigsvg{width:38px;height:38px}
   .chartsheet .small{font-size:9px !important}
   .chartsheet .mono{font-size:9px !important}
 }
+
+/* a storage-full warning that stays until storage works again */
+.memonly-bar{position:fixed;left:8px;right:8px;bottom:calc(74px + var(--safe-b));z-index:900;
+  display:flex;align-items:center;gap:10px;justify-content:space-between;
+  background:#7a2b12;color:#fff;border:1px solid #b5451f;border-radius:14px;
+  padding:10px 12px;font-size:12.5px;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.memonly-bar .btn.tiny{background:#fff;color:#7a2b12;border:0;font-weight:700;padding:6px 10px;border-radius:10px;flex:0 0 auto}
+body.has-mem-bar{padding-bottom:60px}
 
 </style>
 </head>
@@ -1072,12 +1092,12 @@ const REF = {
 /* ---- 03-core.js ---- */
 /* ============ CORE: state, storage, crypto, helpers ============ */
 const APP = {
-  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.8.2", build:"2026-12", storedKey:"alg.state.v1",
+  /* filled by the build */ name:"Anaesthesia Logbook", version:"3.9.0", build:"2026-12", storedKey:"alg.state.v1",
   prevKey:"alg.state.prev", snapshotPrefix:"alg.snap.", oldKeys:["anes_logbook_single_v1"],
   author:"Dr W Khalaf", year:2026,
   buildId:(document.querySelector('meta[name="build-id"]')||{}).content||"",
   built:(document.querySelector('meta[name="build-date"]')||{}).content||"",
-  fileKB:650,
+  fileKB:662,
   copyright:"Created by Dr W Khalaf · 2026. All rights reserved.",
   licence:"Personal, non-commercial use by the named practitioner. Not for redistribution as a product, resale, or clinical decision-making." };
 
@@ -1159,6 +1179,81 @@ function blankState() {
 /* ---------- storage ---------- */
 let state = blankState();
 let saveTimer = null;
+/* ---------- state sanitiser ----------
+   A backup, an import or a half-written record can carry anything: nulls inside entries, a date
+   that is a number, a settings array holding null. Before v3.9.0 the loader only checked that
+   `entries` was an array, so one bad element made every screen throw — including Settings, where
+   the recovery tools live. The resident was locked out with the data still on the device.
+   This function never throws and never discards an entry it can rescue. */
+function sanitiseState(st) {
+  if (!st || typeof st !== "object") st = {};
+  const notes = [];
+
+  /* entries: must be an array of objects with an id and a type */
+  const rawEntries = Array.isArray(st.entries) ? st.entries : [];
+  if (!Array.isArray(st.entries) && st.entries != null) notes.push("entries was not a list");
+  const entries = [];
+  rawEntries.forEach((e, i) => {
+    if (!e || typeof e !== "object" || Array.isArray(e)) { notes.push("dropped a corrupt entry"); return; }
+    const o = Object.assign({}, e);
+    if (!o.id) o.id = "recovered-" + i + "-" + Math.random().toString(36).slice(2, 8);
+    if (!o.type) o.type = "case";
+    if (o.date == null) o.date = "";
+    else if (typeof o.date !== "string") o.date = String(o.date).slice(0, 10);
+    /* a YYYYMMDD number is a real thing people have exported; make it usable */
+    if (/^\d{8}$/.test(o.date)) o.date = o.date.slice(0, 4) + "-" + o.date.slice(4, 6) + "-" + o.date.slice(6, 8);
+    if (!o.createdAt) o.createdAt = o.updatedAt || new Date().toISOString();
+    if (typeof o.techniques === "string") o.techniques = o.techniques ? [o.techniques] : [];
+    if (o.techniques && !Array.isArray(o.techniques)) o.techniques = [];
+    if (o.custom && (typeof o.custom !== "object" || Array.isArray(o.custom))) o.custom = {};
+    if (o.attachments && !Array.isArray(o.attachments)) o.attachments = [];
+    /* signatures have been a data-URL string and an object across versions: keep both */
+    if (o.signature != null && typeof o.signature !== "object" && typeof o.signature !== "string") o.signature = null;
+    entries.push(o);
+  });
+  st.entries = entries;
+
+  /* profile and settings: objects, never null */
+  if (!st.profile || typeof st.profile !== "object") { st.profile = {}; notes.push("profile was missing"); }
+  if (!st.settings || typeof st.settings !== "object") { st.settings = {}; notes.push("settings were missing"); }
+
+  /* every settings value the app expects to be a list */
+  ["targets", "supervisors", "rotations", "customLists", "templates", "bundles"].forEach(k => {
+    const v = st.settings[k];
+    if (v == null) return;
+    if (!Array.isArray(v)) { st.settings[k] = []; notes.push(k + " was not a list"); return; }
+    const cleaned = v.filter(x => x && typeof x === "object");
+    if (cleaned.length !== v.length) notes.push(k + " contained empty items");
+    st.settings[k] = cleaned;
+  });
+
+  /* hospitals: always at least one, always objects */
+  if (!Array.isArray(st.hospitals) || !st.hospitals.length) {
+    st.hospitals = [{ id: "h1", name: st.profile.hospital || "", short: "", city: "", country: "",
+                      type: "Main training hospital", role: "Trainee", from: "", to: "", current: true, notes: "" }];
+    if (st.hospitals[0].name) notes.push("hospital list was rebuilt");
+  } else {
+    const before = st.hospitals.length;
+    st.hospitals = st.hospitals.filter(h => h && typeof h === "object");
+    if (!st.hospitals.length) st.hospitals = [{ id: "h1", name: "", current: true }];
+    if (st.hospitals.length !== before) notes.push("hospital list had empty items");
+  }
+
+  /* an entry pointing at a hospital that no longer exists would render a blank site */
+  const ids = new Set(st.hospitals.map(h => h.id));
+  if (st.profile.hospitalId && !ids.has(st.profile.hospitalId)) st.profile.hospitalId = st.hospitals[0].id;
+
+  if (!Array.isArray(st.audit)) st.audit = [];
+  /* a repair must be visible afterwards, not just once: this is a record the resident can look
+     at in Settings if they ever wonder where an entry went */
+  st._recovered = notes.length ? notes.slice(0, 6) : [];
+  if (notes.length) {
+    st.settings.lastRepair = { at: new Date().toISOString(), notes: notes.slice(0, 6),
+                               kept: entries.length, dropped: rawEntries.length - entries.length };
+  }
+  return st;
+}
+
 function load() {
   const attempt = key => {
     try {
@@ -1166,7 +1261,7 @@ function load() {
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.entries)) return null;
-      return migrate(parsed);
+      return sanitiseState(migrate(parsed));
     } catch (e) { console.warn("load failed for " + key, e); return null; }
   };
   let out = attempt(APP.storedKey);
@@ -1254,6 +1349,7 @@ function save() {
     if (typeof Undo !== "undefined") Undo.lastGood = payload;
     usageCheck(false);
     if (MEM_ONLY) {
+      showMemBanner();
       if (!_memWarned) {
         _memWarned = true;
         toast("Device storage is full — changes are only in memory. Export a backup before closing.", [
@@ -1262,13 +1358,34 @@ function save() {
       }
       return false;
     }
+    hideMemBanner();
     return true;
   } catch (e) {
     console.error("save failed", e);
+    showMemBanner();
     const kb = Math.round(payload.length / 1024);
     toast(`Storage full (${kb} KB) — export a backup now`, [{ label:"Export", fn: () => { Router.go("settings"); setTimeout(openDataSheet, 400); } }], 8000);
     return false;
   }
+}
+
+/* Storage can be full for hours. A toast disappears; this does not, because every entry written
+   while it is showing exists only in memory and is lost when the app closes. */
+function showMemBanner() {
+  if (document.getElementById("memOnlyBar")) return;
+  const bar = document.createElement("div");
+  bar.id = "memOnlyBar";
+  bar.className = "memonly-bar";
+  bar.innerHTML = `<span>Storage is full — new entries exist only in memory.</span>
+    <button class="btn tiny" data-mem-export>Back up now</button>`;
+  document.body.appendChild(bar);
+  document.body.classList.add("has-mem-bar");
+  const b = bar.querySelector("[data-mem-export]");
+  if (b) b.onclick = () => { Router.go("settings"); setTimeout(() => exportJSON(), 500); };
+}
+function hideMemBanner() {
+  const bar = document.getElementById("memOnlyBar");
+  if (bar) { bar.remove(); document.body.classList.remove("has-mem-bar"); }
 }
 
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
@@ -1283,12 +1400,32 @@ const MemStore = new Map();
 let LS_OK = null;
 let MEM_ONLY = false;          // true when the device refused a write: data lives only in this tab
 function readRaw(key) {
-  if (LS_OK !== false) { try { return localStorage.getItem(key); } catch (e) { LS_OK = false; } }
+  /* reads must keep trying real storage too — otherwise entries saved to memory while the phone was
+     full are written but never found again, which reads exactly like "my data disappeared" */
+  try {
+    const v = localStorage.getItem(key);
+    if (LS_OK === false) { LS_OK = true; MEM_ONLY = false; if (typeof hideMemBanner === "function") hideMemBanner(); }
+    if (v != null) return v;
+  } catch (e) { LS_OK = false; }
   return MemStore.has(key) ? MemStore.get(key) : null;
 }
+/* Storage can come back. Before v3.9.0 the first failed write set LS_OK=false for the rest of the
+   session, so a phone that was full for one minute stayed memory-only for the whole day — every
+   entry after that existed only in RAM, and closing the app lost them. Now every write retries real
+   storage, and only a repeated failure backs off. */
+let _lsFails = 0;
 function writeRaw(key, val) {
-  if (LS_OK !== false) { try { localStorage.setItem(key, val); LS_OK = true; MEM_ONLY = false; return true; } catch (e) { LS_OK = false; } }
-  MemStore.set(key, val); MEM_ONLY = true; return true;
+  try {
+    localStorage.setItem(key, val);
+    LS_OK = true; MEM_ONLY = false; _lsFails = 0;
+    hideMemBanner();
+    return true;
+  } catch (e) {
+    _lsFails++;
+    if (_lsFails >= 3) LS_OK = false;
+  }
+  MemStore.set(key, val);
+  return true;
 }
 function delRaw(key) { try { localStorage.removeItem(key); } catch (e) {} MemStore.delete(key); }
 function rawKeys() {
@@ -1385,9 +1522,9 @@ function restoreSnapshot(key) {
 }
 
 /* ---------- entry helpers ---------- */
-function activeEntries() { return state.entries.filter(e => !e.deletedAt); }
-function trashEntries() { return state.entries.filter(e => e.deletedAt); }
-function byId(id) { return state.entries.find(e => e.id === id); }
+function activeEntries() { return (Array.isArray(state.entries) ? state.entries : []).filter(e => e && !e.deletedAt); }
+function trashEntries() { return (Array.isArray(state.entries) ? state.entries : []).filter(e => e && e.deletedAt); }
+function byId(id) { return (Array.isArray(state.entries) ? state.entries : []).find(e => e && e.id === id); }
 function entriesOfType(...types) { return activeEntries().filter(e => types.includes(e.type)); }
 function sorted(list) { return list.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || "")); }
 function mine(fn, list = activeEntries()) { const id = state.profile.name; return list.filter(fn); }
@@ -1621,6 +1758,32 @@ function quickTemplates() { return state.settings.quickTemplates || REF.quickTem
 
 /* ---------- toast ---------- */
 let toastTimer;
+/* ---------- on-screen keyboard ----------
+   iOS shrinks the *visual* viewport for the keyboard, not the layout viewport, and it does not
+   change 100dvh. A full-height sheet therefore keeps its full height and its footer — Cancel, Done —
+   ends up underneath the keyboard, with the header X scrolled out of reach. That is how you get
+   stuck in the procedure picker and forced to add something just to escape.
+   Measure the real visible area and hand it to CSS. */
+function trackVisualViewport() {
+  const vv = window.visualViewport;
+  const root = document.documentElement;
+  const apply = () => {
+    const h = vv ? vv.height : window.innerHeight;
+    /* the keyboard is the difference between the layout and visual viewport */
+    const covered = Math.max(0, Math.round(window.innerHeight - h - (vv ? vv.offsetTop : 0)));
+    root.style.setProperty("--vvh", Math.round(h) + "px");
+    root.style.setProperty("--kb", covered + "px");
+    root.classList.toggle("kb-open", covered > 90);
+  };
+  apply();
+  if (vv) {
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+  }
+  window.addEventListener("resize", apply);
+  window.addEventListener("orientationchange", () => setTimeout(apply, 250));
+}
+
 function toast(msg, actions = [], ms = 2400) {
   const box = $("#toaster");
   /* a toast is cosmetic — if the container is missing (a sheet rebuilt the DOM mid-action) it must
@@ -3405,22 +3568,61 @@ function goBack() {
 function renderView(v) {
   const el = $("#view-" + v);
   if (!el) return;
-  el.innerHTML = Views[v] ? Views[v]() : "";
-  if (Views[v + "After"]) Views[v + "After"]();
+  if (!Views[v]) { el.innerHTML = ""; return; }
+  /* The screen must never be left blank. Before v3.9.0 any throw here propagated to the caller and
+     the view stayed empty — and because Settings is a view too, a single bad record locked the
+     resident out of the recovery tools with their data still on the device. Now the failure is
+     contained, shown, and the way out is offered. */
+  try {
+    el.innerHTML = Views[v]();
+    if (Views[v + "After"]) Views[v + "After"]();
+  } catch (err) {
+    console.error("render failed for " + v, err);
+    try { state.settings.lastRenderError = { view: v, message: String(err && err.message || err), at: nowISO() }; } catch (e) {}
+    el.innerHTML = `<div class="card"><h3>This screen could not be drawn</h3>
+      <div class="banner warn" style="display:block;margin:10px 0">
+        <b>${esc(v)}</b> hit an error: <span class="mono small">${esc(String(err && err.message || err))}</span>
+      </div>
+      <p class="small muted">Your entries are still on this device — nothing has been deleted. This is
+      usually one damaged record or a backup written by an older version.</p>
+      <div class="stack" style="margin-top:10px">
+        <button class="btn primary block" data-recover-repair>Repair the data now</button>
+        ${v === "home" ? "" : `<button class="btn ghost block" data-recover-go="home">Go to Home</button>`}
+        ${v === "settings" ? "" : `<button class="btn ghost block" data-recover-go="settings">Open Settings</button>`}
+      </div></div>`;
+    const goH = el.querySelector("[data-recover-go=home]");
+    const goS = el.querySelector("[data-recover-go=settings]");
+    const rep = el.querySelector("[data-recover-repair]");
+    if (goH) goH.onclick = () => Router.go("home");
+    if (goS) goS.onclick = () => Router.go("settings");
+    if (rep) rep.onclick = () => {
+      state = sanitiseState(state);
+      save();
+      toast("Repaired — " + activeEntries().length + " entries intact");
+      Router.go("home");
+    };
+  }
 }
 function refresh() { Views.previous = Router.current; renderView(Router.current); syncChrome(); }
 
 function syncChrome() {
-  const p = state.profile;
-  const sub = !ROOT_TABS.includes(Router.current);
-  const isReports = Router.current === "reports";
-  const back = $("#backBtn"), mark = $("#brandMark");
-  if (back) back.hidden = !sub;
-  if (mark) mark.hidden = sub;
-  $("#chromeSub").textContent = [p.name || "Resident", p.level].filter(Boolean).join(" · ");
-  const last = state.settings.lastBackupAt;
-  const stale = !last || (Date.now() - new Date(last).getTime()) > (state.settings.backupReminderDays || 14) * 86400000;
-  $("#backupDot").classList.toggle("hide", !stale || !activeEntries().length);
+  /* the top bar is cosmetic. It used to throw on a damaged record and take the whole navigation
+     with it, which is how "Home and Logbook show nothing" happened. Never let chrome break routing. */
+  try {
+    const p = state.profile || {};
+    const sub = !ROOT_TABS.includes(Router.current);
+    const back = $("#backBtn"), mark = $("#brandMark");
+    if (back) back.hidden = !sub;
+    if (mark) mark.hidden = sub;
+    const subEl = $("#chromeSub");
+    if (subEl) subEl.textContent = [p.name || "Resident", p.level].filter(Boolean).join(" · ");
+    const last = (state.settings || {}).lastBackupAt;
+    const stale = !last || (Date.now() - new Date(last).getTime()) > ((state.settings || {}).backupReminderDays || 14) * 86400000;
+    const dot = $("#backupDot");
+    if (dot) dot.classList.toggle("hide", !stale || !activeEntries().length);
+  } catch (e) {
+    console.warn("syncChrome skipped:", e);
+  }
 }
 function currentRotation() {
   const t = activeEntries().filter(e => e.type === "case" && e.specialty).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -4790,6 +4992,9 @@ async function importBackupFile(file) {
   openRestoreSheet(data);
 }
 function openRestoreSheet(data, opts = {}) {
+  /* a backup file is just JSON from outside the app: it gets the same scrutiny as a load from
+     storage, because one null in it used to blank every screen after restoring */
+  data = sanitiseState(data);
   const fromTransfer = data.transfer && !opts.fromFile;
   const existing = new Set(state.entries.map(e => e.id));
   const incomingNew = data.entries.filter(e => !existing.has(e.id));
@@ -4842,8 +5047,16 @@ function openRestoreSheet(data, opts = {}) {
       state.entries = Array.from(map.values());
       if (!state.profile.name && data.profile?.name) state.profile = Object.assign(state.profile, data.profile);
     }
-    save(); ctx.close(); refresh();
-    toast(`Restored — ${state.entries.length} entries on device`);
+    save(); ctx.close();
+    /* A restore that lands behind last week's filter looks exactly like a restore that failed.
+       Clear the view filters so the resident sees everything they just brought in. */
+    try {
+      LogState.tab = "all"; LogState.q = ""; LogState.filter = "";
+      LogState.range = "all"; LogState.group = ""; LogState.year = ""; LogState.hospital = "";
+      RepState.from = ""; RepState.to = ""; RepState.hospital = "";
+    } catch (e) {}
+    refresh();
+    toast(`Restored — ${activeEntries().length} entries on device`);
   });
 }
 
@@ -8273,6 +8486,17 @@ function wireGlobal() {
   });
   // back button / swipe-back closes sheets first
   window.addEventListener("popstate", () => { if (Sheet.stack.length) { Sheet.closeTop(); history.pushState({}, ""); } });
+  trackVisualViewport();
+  /* a last line of defence: if a record on this device is malformed in a way the sanitised load
+     could not predict, repair it once at boot rather than letting it blank a screen later */
+  try {
+    const before = JSON.stringify(state.entries.length);
+    state = sanitiseState(state);
+    if (state._recovered && state._recovered.length) {
+      save();
+      setTimeout(() => toast("Repaired " + state.entries.length + " entries after a data problem"), 900);
+    }
+  } catch (e) { console.error("boot repair failed", e); }
   history.pushState({}, "");
   // auto-lock on resume
   let hiddenAt = 0;
@@ -8557,6 +8781,13 @@ function boot() {
   if (state.settings.recoveredFromBackup) {
     state.settings.recoveredFromBackup = false;
     setTimeout(() => toast("Recovered your logbook from the previous good copy", [{ label:"Details", fn: () => Router.go("settings") }], 7000), 1500);
+  }
+  if (state.settings.lastRepair && !state.settings.lastRepair.ack) {
+    const r = state.settings.lastRepair;
+    state.settings.lastRepair.ack = true;
+    const dropped = r.dropped | 0;
+    setTimeout(() => toast(`Data tidy-up: ${r.kept} entries kept` + (dropped ? `, ${dropped} unreadable record${dropped === 1 ? "" : "s"} set aside` : ""),
+      [{ label: "Details", fn: () => { Router.go("settings"); setTimeout(openIntegrityCheck, 400); } }], 9000), 2400);
   }
   if (state.settings.recoveredFromSnapshot) {
     const d = state.settings.recoveredFromSnapshot; state.settings.recoveredFromSnapshot = "";
